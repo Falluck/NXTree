@@ -8,6 +8,7 @@
 
 #include "extensions.h"
 #include "scanner.h"
+#include "titles.h"
 #include "tree.h"
 #include "treemap.h"
 
@@ -48,6 +49,11 @@ public:
     void init(SDL_Renderer* r, bool appletMode);
     void exit();
 
+    // Jeux installés (chargés en arrière-plan)
+    void setTitles(Titles* titles) { m_titles = titles; m_map.setTitles(titles); }
+    // À appeler quand le chargement des jeux se termine : recolore la treemap par jeu.
+    void onTitlesReady(Tree& tree, bool scanDone);
+
     // À appeler une fois quand un scan se termine : réinitialise la vue.
     void onScanDone(Tree& tree);
     // Gestion des entrées sur l'écran de navigation.
@@ -73,7 +79,13 @@ private:
     void drawMapPanel(Tree& tree);
     void drawTabs();
     void drawExtPanel(Tree& tree);
-    void drawGamesPlaceholder();
+    void drawGamesTab();
+    void drawGameDetails(const GameInfo& g, int index);
+    void handleGamesInput(u64 down, u64 held, const HidTouchScreenState& touch);
+    void selectGame(int index);
+    int visibleGameRows() const;
+    void layoutGamesMap();
+    int ncaGame(const Tree& tree, uint32_t node, bool includeChunks) const;
 
     // Onglets
     void switchTab(Tree& tree, int delta);
@@ -111,6 +123,12 @@ private:
     std::vector<ExtStat> m_exts;
     int m_extSel = 0;
     int m_extScroll = 0;
+
+    // Onglet Jeux installés
+    Titles* m_titles = nullptr;
+    int m_gameSel = 0;
+    int m_gameScroll = 0;
+    std::vector<SDL_FRect> m_gameRects; // mini-treemap des jeux
 
     // Treemap
     Treemap m_map;

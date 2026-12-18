@@ -43,6 +43,15 @@ static constexpr int kExtSizeR = 420;
 static constexpr int kExtAllocR = 500;
 static constexpr int kExtFilesR = 588;
 
+// Onglet Jeux installés
+static constexpr int kGameRowH = 52;
+static constexpr int kGameIcon = 44;
+static constexpr int kGameName = 62;
+static constexpr int kGameNandR = 420;
+static constexpr int kGameSdR = 504;
+static constexpr int kGameTotalR = 588;
+static constexpr SDL_Rect kGamesMap{kRightX + 4, 430, kScreenW - kRightX - 8, kScreenH - kFooterH - 430 - 4};
+
 static const char* const kTabNames[] = {"Arborescence", "Extensions", "Jeux installés"};
 
 // Touches de navigation soumises à la répétition automatique
@@ -187,6 +196,9 @@ void UI::handleInput(Tree& tree, u64 down, u64 held, HidAnalogStickState stickR,
             if (down & HidNpadButton_Y) zoom(tree);
             handleExtInput(tree, down, held);
             break;
+        case Tab::Games:
+            handleGamesInput(down, held, touch);
+            break;
         default:
             break;
     }
@@ -215,6 +227,77 @@ void UI::selectExt(Tree& tree, int index) {
     if (m_extSel < m_extScroll) m_extScroll = m_extSel;
     if (m_extSel >= m_extScroll + vis) m_extScroll = m_extSel - vis + 1;
     updateHighlight(tree);
+}
+
+void UI::onTitlesReady(Tree& tree, bool scanDone) {
+    m_gameSel = 0;
+    m_gameScroll = 0;
+    layoutGamesMap();
+    // La treemap a pu être dessinée avant que les jeux soient connus : on la recolore
+    if (scanDone && !tree.empty()) m_map.setRoot(tree, m_map.root());
+}
+
+// Jeu propriétaire d'un nœud .nca, ou -1. includeChunks : accepte aussi les morceaux « 00 »…
+// d'un dossier .nca (FAT32).
+int UI::ncaGame(const Tree& tree, uint32_t node, bool includeChunks) const {
+    if (!m_titles || m_titles->state() != TitlesState::Done) return -1;
+    const Node& n = tree.nodes[node];
+    int g = m_titles->gameForNca(n.name);
+    if (g < 0 && includeChunks && !n.isDir && n.parent != kNoNode) g = m_titles->gameForNca(tree.nodes[n.parent].name);
+    return g;
+}
+
+int UI::visibleGameRows() const {
+    return (kScreenH - kFooterH - kRowsY) / kGameRowH;
+}
+
+void UI::layoutGamesMap() {
+    m_gameRects.clear();
+    if (!m_titles || m_titles->state() != TitlesState::Done) return;
+    std::vector<double> sizes;
+    for (const GameInfo& g : m_titles->games) sizes.push_back((double)g.total());
+    squarifyRects(sizes, (float)kGamesMap.x, (float)kGamesMap.y, (float)kGamesMap.w, (float)kGamesMap.h,
+                  m_gameRects);
+}
+
+void UI::selectGame(int index) {
+    if (!m_titles || m_titles->games.empty()) return;
+    const int n = (int)m_titles->games.size();
+    m_gameSel = index < 0 ? 0 : (index >= n ? n - 1 : index);
+    const int vis = visibleGameRows();
+    if (m_gameSel < m_gameScroll) m_gameScroll = m_gameSel;
+    if (m_gameSel >= m_gameScroll + vis) m_gameScroll = m_gameSel - vis + 1;
+}
+
+void UI::handleGamesInput(u64 down, u64 held, const HidTouchScreenState& touch) {
+    if (!m_titles || m_titles->state() != TitlesState::Done) return;
+    u64 nav = m_repeat.update(down, held, kRepeatMask);
+    const int page = visibleGameRows() - 1;
+    if (nav & kNavUp) selectGame(m_gameSel - 1);
+    if (nav & kNavDown) selectGame(m_gameSel + 1);
+    if (nav & HidNpadButton_ZL) selectGame(m_gameSel - page);
+    if (nav & HidNpadButton_ZR) selectGame(m_gameSel + page);
+
+    // Tactile : ligne de la liste ou rectangle de la mini-treemap
+    if (touch.count == 0) {
+        m_touching = false;
+        return;
+    }
+    const int tx = (int)touch.touches[0].x, ty = (int)touch.touches[0].y;
+    const bool newTouch = !m_touching;
+    m_touching = true;
+    if (newTouch && tx < kLeftW && ty >= kRowsY && ty < kScreenH - kFooterH) {
+        int ri = m_gameScroll + (ty - kRowsY) / kGameRowH;
+        if (ri < (int)m_titles->games.size()) selectGame(ri);
+        return;
+    }
+    for (size_t i = 0; i < m_gameRects.size(); i++) {
+        const SDL_FRect& r = m_gameRects[i];
+        if (tx >= r.x && tx < r.x + r.w && ty >= r.y && ty < r.y + r.h) {
+            selectGame((int)i);
+            break;
+        }
+    }
 }
 
 void UI::handleExtInput(Tree& tree, u64 down, u64 held) {
@@ -472,6 +555,12 @@ void UI::drawTreePanel(Tree& tree) {
         x += 18;
         const char* name = (row.node == 0) ? "sdmc:/" : n.name;
         SDL_Color nameColor = n.error ? colors::error : colors::text;
+        // Contenu Nintendo identifié : on affiche le nom du jeu (couleur du jeu)
+        int game = ncaGame(tree, row.node, false);
+        if (game >= 0) {
+            name = m_titles->games[game].name.c_str();
+            nameColor = m_titles->games[game].color;
+        }
         if (kColNameEnd - x > 12) g_font.draw(name, x, ty, kRowFont, nameColor, 0, kColNameEnd - x);
 
         // % du parent avec petite barre
@@ -535,7 +624,7 @@ void UI::drawBrowser(Tree& tree, Scanner& sc) {
     drawHeader(&tree);
     if (tree.empty() || m_rows.empty()) return;
     if (m_tab == Tab::Games) {
-        drawGamesPlaceholder();
+        drawGamesTab();
         return;
     }
     if (m_tab == Tab::Extensions) {
@@ -559,6 +648,8 @@ void UI::drawBrowser(Tree& tree, Scanner& sc) {
     const Node& n = tree.nodes[sel];
     std::string left = (sel == 0 ? std::string("/") : tree.path(sel)) + "   —   " + formatSize(n.size);
     if (n.isDir) left += "  ·  " + formatCount(n.files) + " fichiers";
+    int game = ncaGame(tree, sel, true);
+    if (game >= 0) left += "  ·  Jeu : " + m_titles->games[game].name;
     drawFooter(left, "L/R onglet  A déplier  B parent  Y zoom  stick D curseur  X rescanner  + quitter");
 }
 
@@ -616,11 +707,153 @@ void UI::drawExtPanel(Tree& tree) {
     fill(kLeftW, kHeaderH, 4, kScreenH - kHeaderH - kFooterH, colors::panel);
 }
 
-// Onglet Jeux installés : disponible à l'étape 6
-void UI::drawGamesPlaceholder() {
-    g_font.draw("Jeux installés", kScreenW / 2, 280, 32, colors::text, 1);
-    g_font.draw("Cet onglet arrive à l'étape 6.", kScreenW / 2, 340, 20, colors::dim, 1);
-    drawFooter("", "L/R onglet  X rescanner  + quitter");
+// Onglet Jeux installés : liste (icône, nom, NAND, SD, total), détails et mini-treemap
+void UI::drawGamesTab() {
+    if (!m_titles || m_titles->state() == TitlesState::Loading || m_titles->state() == TitlesState::Idle) {
+        char buf[96];
+        snprintf(buf, sizeof(buf), "Chargement des jeux installés… %d / %d", m_titles ? m_titles->loaded() : 0,
+                 m_titles ? m_titles->total() : 0);
+        g_font.draw(buf, kScreenW / 2, 320, 24, colors::text, 1);
+        drawFooter("", "L/R onglet  X rescanner  + quitter");
+        return;
+    }
+    if (m_titles->state() == TitlesState::Error) {
+        char buf[128];
+        Result r = m_titles->lastResult();
+        snprintf(buf, sizeof(buf), "%s : 0x%08X (module %u, description %u)", m_titles->errorWhere(), r,
+                 R_MODULE(r), R_DESCRIPTION(r));
+        g_font.draw("Impossible de lister les jeux installés", kScreenW / 2, 280, 28, colors::error, 1);
+        g_font.draw(buf, kScreenW / 2, 330, 20, colors::dim, 1);
+        drawFooter("", "L/R onglet  X rescanner  + quitter");
+        return;
+    }
+
+    const std::vector<GameInfo>& games = m_titles->games;
+    if (games.empty()) {
+        g_font.draw("Aucun jeu installé", kScreenW / 2, 320, 24, colors::dim, 1);
+        drawFooter("", "L/R onglet  X rescanner  + quitter");
+        return;
+    }
+
+    // --- Liste ---
+    fill(0, kHeaderH, kLeftW, kColHeaderH, {44, 44, 52, 255});
+    const int hy = kHeaderH + 4;
+    g_font.draw("Jeu", kGameName, hy, 15, colors::dim);
+    g_font.draw("NAND", kGameNandR, hy, 15, colors::dim, 2);
+    g_font.draw("SD", kGameSdR, hy, 15, colors::dim, 2);
+    g_font.draw("Total", kGameTotalR, hy, 15, colors::dim, 2);
+
+    SDL_Rect clip{0, kRowsY, kLeftW, kScreenH - kFooterH - kRowsY};
+    SDL_RenderSetClipRect(m_r, &clip);
+    const int vis = visibleGameRows();
+    for (int i = 0; i < vis + 1 && m_gameScroll + i < (int)games.size(); i++) {
+        const int gi = m_gameScroll + i;
+        const GameInfo& g = games[gi];
+        const int y = kRowsY + i * kGameRowH;
+
+        if (gi == m_gameSel) fill(0, y, kLeftW, kGameRowH, colors::select);
+        else if (gi % 2) fill(0, y, kLeftW, kGameRowH, colors::rowAlt);
+        fill(0, y, 4, kGameRowH, g.color); // repère de couleur (identique à la treemap)
+
+        SDL_Rect ir{10, y + (kGameRowH - kGameIcon) / 2, kGameIcon, kGameIcon};
+        if (SDL_Texture* t = m_titles->icon(m_r, gi)) SDL_RenderCopy(m_r, t, nullptr, &ir);
+        else fill(ir.x, ir.y, ir.w, ir.h, colors::track);
+
+        const int nameMax = kGameNandR - 80 - kGameName;
+        g_font.draw(g.name, kGameName, y + 6, 16, colors::text, 0, nameMax);
+        g_font.draw(g.publisher, kGameName, y + 29, 13, colors::dim, 0, nameMax);
+
+        const int ty = y + 16;
+        g_font.draw(g.total(kNand) ? formatSize(g.total(kNand)) : "—", kGameNandR, ty, kRowFont, colors::text, 2);
+        g_font.draw(g.total(kSd) ? formatSize(g.total(kSd)) : "—", kGameSdR, ty, kRowFont, colors::text, 2);
+        g_font.draw(formatSize(g.total()), kGameTotalR, ty, kRowFont, colors::text, 2);
+    }
+    SDL_RenderSetClipRect(m_r, nullptr);
+
+    if ((int)games.size() > vis) {
+        const int sy = kRowsY, sh = kScreenH - kFooterH - kRowsY;
+        int th = sh * vis / (int)games.size();
+        if (th < 20) th = 20;
+        int tyb = sy + (sh - th) * m_gameScroll / ((int)games.size() - vis);
+        fill(kLeftW - 6, sy, 4, sh, colors::rowAlt);
+        fill(kLeftW - 6, tyb, 4, th, colors::dim);
+    }
+    fill(kLeftW, kHeaderH, 4, kScreenH - kHeaderH - kFooterH, colors::panel);
+
+    // --- Détails du jeu sélectionné ---
+    drawGameDetails(games[m_gameSel], m_gameSel);
+
+    // --- Mini-treemap des jeux ---
+    g_font.draw("Répartition des jeux (NAND + SD)", kGamesMap.x, kGamesMap.y - 26, 16, colors::dim);
+    fill(kGamesMap.x, kGamesMap.y, kGamesMap.w, kGamesMap.h, {18, 18, 22, 255});
+    for (size_t i = 0; i < m_gameRects.size(); i++) {
+        const SDL_FRect& f = m_gameRects[i];
+        int x0 = (int)(f.x + 0.5f), y0 = (int)(f.y + 0.5f);
+        int x1 = (int)(f.x + f.w + 0.5f), y1 = (int)(f.y + f.h + 0.5f);
+        if (x1 - x0 < 2 || y1 - y0 < 2) continue;
+        fill(x0, y0, x1 - x0 - 1, y1 - y0 - 1, games[i].color);
+        // Icône du jeu au centre si le rectangle est assez grand
+        int side = std::min(x1 - x0, y1 - y0) - 8;
+        if (side > 96) side = 96;
+        if (side >= 28) {
+            if (SDL_Texture* t = m_titles->icon(m_r, (int)i)) {
+                SDL_Rect ir{(x0 + x1) / 2 - side / 2, (y0 + y1) / 2 - side / 2, side, side};
+                SDL_RenderCopy(m_r, t, nullptr, &ir);
+            }
+        }
+    }
+    if (m_gameSel < (int)m_gameRects.size()) {
+        const SDL_FRect& f = m_gameRects[m_gameSel];
+        if (f.w > 0) {
+            SDL_Rect o{(int)(f.x + 0.5f), (int)(f.y + 0.5f), (int)(f.w + 0.5f), (int)(f.h + 0.5f)};
+            SDL_SetRenderDrawColor(m_r, 255, 255, 255, 255);
+            SDL_RenderDrawRect(m_r, &o);
+            SDL_Rect o2{o.x + 1, o.y + 1, o.w - 2, o.h - 2};
+            SDL_RenderDrawRect(m_r, &o2);
+        }
+    }
+
+    // --- Barre du bas : totaux ---
+    uint64_t nand = 0, sd = 0;
+    for (const GameInfo& g : games) { nand += g.total(kNand); sd += g.total(kSd); }
+    std::string left = formatCount(games.size()) + " jeux   —   NAND " + formatSize(nand) + "  ·  SD " +
+                       formatSize(sd) + "  ·  Total " + formatSize(nand + sd);
+    drawFooter(left, "L/R onglet  ZL/ZR page  X rescanner  + quitter");
+}
+
+void UI::drawGameDetails(const GameInfo& g, int index) {
+    const int x = kRightX + 20;
+    int y = kHeaderH + 16;
+    SDL_Rect ir{x, y, 128, 128};
+    if (SDL_Texture* t = m_titles->icon(m_r, index)) SDL_RenderCopy(m_r, t, nullptr, &ir);
+    else fill(ir.x, ir.y, ir.w, ir.h, colors::track);
+
+    const int tx = x + 146, tw = kScreenW - tx - 16;
+    g_font.draw(g.name, tx, y + 4, 24, colors::text, 0, tw);
+    g_font.draw(g.publisher, tx, y + 40, 17, colors::dim, 0, tw);
+    char id[40];
+    snprintf(id, sizeof(id), "ID %016lX", g.appId);
+    g_font.draw(id, tx, y + 66, 15, colors::dim);
+    fill(tx, y + 96, 26, 14, g.color);
+    g_font.draw("Taille totale : " + formatSize(g.total()), tx + 36, y + 93, 17, colors::text);
+
+    // Tableau : jeu de base / mise à jour / DLC × NAND / SD
+    y += 148;
+    const int c0 = x, c1 = x + 300, c2 = x + 420, c3 = kScreenW - 24;
+    g_font.draw("NAND", c1, y, 15, colors::dim, 2);
+    g_font.draw("SD", c2, y, 15, colors::dim, 2);
+    g_font.draw("Total", c3, y, 15, colors::dim, 2);
+    y += 24;
+    auto line = [&](const char* label, const uint64_t v[2]) {
+        g_font.draw(label, c0, y, 16, colors::text);
+        g_font.draw(v[kNand] ? formatSize(v[kNand]) : "—", c1, y, 16, colors::text, 2);
+        g_font.draw(v[kSd] ? formatSize(v[kSd]) : "—", c2, y, 16, colors::text, 2);
+        g_font.draw(formatSize(v[kNand] + v[kSd]), c3, y, 16, colors::text, 2);
+        y += 24;
+    };
+    line("Jeu de base", g.app);
+    line("Mise à jour", g.patch);
+    line("Contenus additionnels (DLC)", g.addon);
 }
 
 void UI::drawScanProgress(Scanner& sc) {

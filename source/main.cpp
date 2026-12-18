@@ -5,6 +5,7 @@
 
 #include "font.h"
 #include "scanner.h"
+#include "titles.h"
 #include "tree.h"
 #include "ui.h"
 
@@ -72,6 +73,12 @@ int main(int argc, char** argv) {
     UI ui;
     ui.init(renderer, appletMode);
 
+    // Jeux installés : chargés en parallèle du scan
+    Titles titles;
+    titles.start();
+    ui.setTitles(&titles);
+    TitlesState prevTitles = titles.state();
+
     Tree tree;
     Scanner scanner;
     scanner.start(&tree); // le scan démarre dès le lancement
@@ -87,6 +94,10 @@ int main(int argc, char** argv) {
         ScanState st = scanner.state();
         if (st == ScanState::Done && prevState != ScanState::Done) ui.onScanDone(tree);
         prevState = st;
+
+        TitlesState ts = titles.state();
+        if (ts == TitlesState::Done && prevTitles != TitlesState::Done) ui.onTitlesReady(tree, st == ScanState::Done);
+        prevTitles = ts;
 
         if (scanner.running()) {
             if (down & HidNpadButton_B) scanner.cancel();
@@ -135,6 +146,7 @@ int main(int argc, char** argv) {
 
     // --- Nettoyage ---
     ui.exit();
+    titles.exit(); // libère les icônes avant la destruction du rendu
     g_font.exit();
     SDL_DestroyRenderer(renderer);
     SDL_DestroyWindow(window);
