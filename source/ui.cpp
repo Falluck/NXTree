@@ -52,6 +52,9 @@ static constexpr int kGameSdR = 504;
 static constexpr int kGameTotalR = 588;
 static constexpr SDL_Rect kGamesMap{kRightX + 4, 430, kScreenW - kRightX - 8, kScreenH - kFooterH - 430 - 4};
 
+// Tailles de cluster proposées avec la touche - (l'API fs ne donne pas la valeur réelle)
+static const uint32_t kClusterSizes[] = {4096, 32768, 65536, 131072, 262144};
+
 static const char* const kTabNames[] = {"Arborescence", "Extensions", "Jeux installés"};
 
 // Touches de navigation soumises à la répétition automatique
@@ -95,6 +98,7 @@ u64 KeyRepeat::update(u64 down, u64 held, u64 mask) {
 void UI::init(SDL_Renderer* r, bool appletMode) {
     m_r = r;
     m_applet = appletMode;
+    m_notice = appletMode;
     m_map.init(r, kMapArea);
     m_curX = kMapArea.x + kMapArea.w / 2.0f;
     m_curY = kMapArea.y + kMapArea.h / 2.0f;
@@ -182,6 +186,18 @@ void UI::handleInput(Tree& tree, u64 down, u64 held, HidAnalogStickState stickR,
 
     if (down & HidNpadButton_L) switchTab(tree, -1);
     if (down & HidNpadButton_R) switchTab(tree, +1);
+
+    // Touche - : taille de cluster suivante, recalcul de la colonne « Allouée »
+    if (down & HidNpadButton_Minus) {
+        const size_t n = sizeof(kClusterSizes) / sizeof(kClusterSizes[0]);
+        size_t i = 0;
+        while (i < n && kClusterSizes[i] != tree.clusterSize) i++;
+        tree.setClusterSize(kClusterSizes[(i + 1) % n]);
+        std::string key = m_exts.empty() ? std::string() : m_exts[m_extSel].key;
+        m_exts = computeExtensions(tree);
+        for (size_t k = 0; k < m_exts.size(); k++)
+            if (m_exts[k].key == key) { m_extSel = (int)k; break; }
+    }
 
     switch (m_tab) {
         case Tab::Browser:
@@ -483,9 +499,41 @@ void UI::drawHeader(Tree* tree) {
         fill(gx, gy, (int)(ratio * gw), gh, ratio > 0.9 ? colors::error : colors::accent);
     }
 
-    if (m_applet)
-        g_font.draw("Mode applet : mémoire limitée (lancez via un jeu en maintenant R)", 270, 38, 16,
-                    colors::warning);
+    // Seconde ligne : mode applet, résumé du scan, taille de cluster
+    int x = 160;
+    if (m_applet) x += g_font.draw("Mode applet", x, 40, 14, colors::warning) + 16;
+    if (tree && !tree->empty()) {
+        if (tree->truncated) x += g_font.draw("Scan incomplet : mémoire insuffisante", x, 40, 14, colors::error) + 16;
+        const Node& root = tree->root();
+        char buf[200];
+        snprintf(buf, sizeof(buf), "Scan %.1f s  ·  %s fichiers  ·  %s dossiers  ·  %u erreur(s)  ·  cluster %s (touche -)",
+                 m_scanSeconds, formatCount(root.files).c_str(), formatCount(root.dirs).c_str(), tree->errors,
+                 formatSize(tree->clusterSize).c_str());
+        g_font.draw(buf, x, 40, 14, colors::dim, 0, kScreenW - 440 - x);
+    }
+}
+
+bool UI::handleNotice(u64 down) {
+    if (!m_notice) return false;
+    if (down & (HidNpadButton_A | HidNpadButton_B)) m_notice = false;
+    return true;
+}
+
+// Fenêtre centrée sur fond assombri
+void UI::drawNotice() {
+    if (!m_notice) return;
+    fill(0, 0, kScreenW, kScreenH, {0, 0, 0, 170});
+    const int w = 760, h = 260, x = (kScreenW - w) / 2, y = (kScreenH - h) / 2;
+    fill(x - 2, y - 2, w + 4, h + 4, colors::warning);
+    fill(x, y, w, h, colors::panel);
+    g_font.draw("Mode applet détecté", kScreenW / 2, y + 24, 28, colors::warning, 1);
+    g_font.draw("NXTree a été lancé depuis l'Album : la mémoire disponible est limitée.", kScreenW / 2, y + 84,
+                18, colors::text, 1);
+    g_font.draw("Sur une carte SD très remplie, le scan pourra être incomplet.", kScreenW / 2, y + 112, 18,
+                colors::text, 1);
+    g_font.draw("Conseil : lancez NXTree en maintenant R au démarrage d'un jeu.", kScreenW / 2, y + 152, 18,
+                colors::text, 1);
+    g_font.draw("A : continuer", kScreenW / 2, y + h - 44, 18, colors::dim, 1);
 }
 
 // Onglets dans la barre du haut : l'onglet actif est souligné
@@ -621,6 +669,7 @@ void UI::drawMapPanel(Tree& tree) {
 }
 
 void UI::drawBrowser(Tree& tree, Scanner& sc) {
+    m_scanSeconds = sc.elapsedSeconds();
     drawHeader(&tree);
     if (tree.empty() || m_rows.empty()) return;
     if (m_tab == Tab::Games) {

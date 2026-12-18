@@ -90,6 +90,9 @@ int main(int argc, char** argv) {
         u64 down = padGetButtonsDown(&pad);
         u64 held = padGetButtons(&pad);
         if (down & HidNpadButton_Plus) break;
+        // Fenêtre d'avertissement ouverte : elle consomme les entrées (le scan continue derrière)
+        const bool blocked = ui.handleNotice(down);
+        if (blocked) down = held = 0;
 
         ScanState st = scanner.state();
         if (st == ScanState::Done && prevState != ScanState::Done) ui.onScanDone(tree);
@@ -104,7 +107,7 @@ int main(int argc, char** argv) {
         } else if (down & HidNpadButton_X) {
             scanner.start(&tree);
             st = prevState = scanner.state();
-        } else if (st == ScanState::Done) {
+        } else if (st == ScanState::Done && !blocked) {
             HidTouchScreenState touch{};
             hidGetTouchScreenStates(&touch, 1);
             ui.handleInput(tree, down, held, padGetStickPos(&pad, 1), touch);
@@ -136,6 +139,7 @@ int main(int argc, char** argv) {
                 break;
         }
 
+        ui.drawNotice();
         SDL_RenderPresent(renderer);
     }
 
