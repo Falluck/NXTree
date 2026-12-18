@@ -1,0 +1,19 @@
+# Artefacts de compilation devkitPro
+build/
+*.nro
+*.nacp
+*.elf
+*.nso
+*.npdm
+*.nsp
+*.map
+*.o
+*.d
+
+# Éditeurs / OS
+.vscode/
+.idea/
+*.swp
+Thumbs.db
+Desktop.ini
+.DS_Store
