@@ -5,6 +5,7 @@
 #include <cstring>
 #include <unordered_map>
 
+#include "i18n.h"
 #include "treemap.h"
 
 const char* const kContentsKey = "\x01contents";
@@ -43,10 +44,10 @@ std::vector<ExtStat> computeExtensions(const Tree& tree) {
             ExtStat e;
             e.key = key;
             if (key == kContentsKey) {
-                e.label = "Contenus Nintendo";
+                e.label = tr(Str::EXT_CONTENTS);
                 e.color = contentsColor();
             } else if (key.empty()) {
-                e.label = "(sans extension)";
+                e.label = tr(Str::EXT_NONE);
                 e.color = extensionColor(key);
             } else {
                 e.label = "." + key;

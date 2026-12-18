@@ -48,6 +48,9 @@ enum class Modal : int { None, Menu, Confirm, Deleting, Result };
 // Onglets (L / R)
 enum class Tab : int { Browser = 0, Extensions = 1, Games = 2, Count = 3 };
 
+// Applique le réglage de langue (repli sur l'anglais si la police n'a pas le cyrillique).
+void applyLanguageSetting();
+
 class UI {
 public:
     void init(SDL_Renderer* r, bool appletMode);
@@ -102,7 +105,7 @@ private:
     int ncaGame(const Tree& tree, uint32_t node, bool includeChunks) const;
 
     // Menu contextuel et suppression
-    enum class MenuAction : int { Delete, DeleteGame, ArchiveGame, Zoom, Cluster, Close };
+    enum class MenuAction : int { Delete, DeleteGame, ArchiveGame, Zoom, Cluster, Language, Close };
     struct MenuItem {
         std::string label;
         MenuAction action;
@@ -112,6 +115,8 @@ private:
     void handleModal(Tree& tree, u64 down, u64 held);
     void runMenuAction(Tree& tree, MenuAction action);
     void cycleCluster(Tree& tree);
+    void cycleLanguage(Tree& tree);
+    std::string languageLabel() const;
     void applyDeletion(Tree& tree);
     void applyGameDeletion(Tree& tree);
     void addGameMenuItems(int game);

@@ -4,6 +4,8 @@
 #include <cstring>
 #include <strings.h>
 
+#include "i18n.h"
+
 static constexpr size_t kThreadStack = 64 * 1024;
 
 // =====================================================================
@@ -43,24 +45,24 @@ const char* deleteProtectionReason(const std::string& path, bool isDir) {
     // fantômes jusqu'au prochain redémarrage.
     if (isUnder(path, "/Nintendo/Album")) {
         if (isDir && strcasecmp(path.c_str(), "/Nintendo/Album") == 0)
-            return "Dossier système : seul son contenu peut être supprimé.";
+            return tr(Str::PROT_SYSDIR);
         return nullptr;
     }
 
     for (const char* t : kProtectedTrees)
         if (isUnder(path, t)) {
             if (isUnder(path, "/Nintendo"))
-                return "Données de la console : pour un jeu, utilisez « Supprimer le jeu » (menu ou onglet Jeux).";
-            if (isUnder(path, "/emuMMC")) return "emuMMC : sa suppression effacerait votre emuNAND.";
-            if (isUnder(path, "/bootloader")) return "Bootloader (hekate) : nécessaire au démarrage.";
-            return "NXTree ne peut pas se supprimer lui-même.";
+                return tr(Str::PROT_NINTENDO);
+            if (isUnder(path, "/emuMMC")) return tr(Str::PROT_EMUMMC);
+            if (isUnder(path, "/bootloader")) return tr(Str::PROT_BOOTLOADER);
+            return tr(Str::PROT_SELF);
         }
     if (isDir)
         for (const char* d : kProtectedDirs)
-            if (strcasecmp(path.c_str(), d) == 0) return "Dossier système : seul son contenu peut être supprimé.";
+            if (strcasecmp(path.c_str(), d) == 0) return tr(Str::PROT_SYSDIR);
     if (!isDir)
         for (const char* f : kProtectedFiles)
-            if (strcasecmp(path.c_str(), f) == 0) return "Fichier indispensable au démarrage du CFW.";
+            if (strcasecmp(path.c_str(), f) == 0) return tr(Str::PROT_BOOTFILE);
     return nullptr;
 }
 

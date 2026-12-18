@@ -1,6 +1,8 @@
 // tree.cpp — Construction, agrégation et tri de l'arbre
 #include "tree.h"
 
+#include "i18n.h"
+
 #include <algorithm>
 #include <cstdio>
 #include <cstring>
@@ -165,27 +167,28 @@ std::string Tree::path(uint32_t idx) const {
 }
 
 std::string formatSize(uint64_t bytes) {
-    static const char* units[] = {"o", "Kio", "Mio", "Gio", "Tio"};
     char buf[32];
     if (bytes < 1024) {
-        snprintf(buf, sizeof(buf), "%llu o", (unsigned long long)bytes);
+        snprintf(buf, sizeof(buf), "%llu %s", (unsigned long long)bytes, sizeUnit(0));
         return buf;
     }
     double v = (double)bytes;
     int u = 0;
     while (v >= 1024.0 && u < 4) { v /= 1024.0; u++; }
-    // Virgule décimale à la française
-    snprintf(buf, sizeof(buf), v < 10 ? "%.2f %s" : (v < 100 ? "%.1f %s" : "%.0f %s"), v, units[u]);
-    for (char* c = buf; *c; c++) if (*c == '.') *c = ',';
+    snprintf(buf, sizeof(buf), v < 10 ? "%.2f %s" : (v < 100 ? "%.1f %s" : "%.0f %s"), v, sizeUnit(u));
+    // Séparateur décimal de la langue courante
+    const char sep = decimalSeparator();
+    for (char* c = buf; *c; c++) if (*c == '.') *c = sep;
     return buf;
 }
 
 std::string formatCount(uint64_t n) {
     std::string s = std::to_string(n);
     std::string out;
+    const char* sep = thousandsSeparator();
     for (size_t i = 0; i < s.size(); i++) {
-        // Espace insécable (U+00A0, présente dans la police système) tous les 3 chiffres en partant de la droite
-        if (i > 0 && (s.size() - i) % 3 == 0) out += "\xC2\xA0";
+        // Séparateur de milliers tous les 3 chiffres en partant de la droite
+        if (i > 0 && (s.size() - i) % 3 == 0) out += sep;
         out += s[i];
     }
     return out;

@@ -25,6 +25,8 @@ public:
 
     // Mesure la largeur d'un texte en pixels.
     int width(const std::string& text, int size);
+    // Vrai si la police contient le caractère (ex. 0x0416 « Ж » pour le cyrillique).
+    bool hasGlyph(uint16_t codepoint);
     // Hauteur de ligne pour une taille donnée.
     int lineHeight(int size);
 

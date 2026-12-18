@@ -3,7 +3,9 @@
 #include <SDL2/SDL.h>
 #include <cstdio>
 
+#include "config.h"
 #include "font.h"
+#include "i18n.h"
 #include "scanner.h"
 #include "titles.h"
 #include "tree.h"
@@ -15,12 +17,11 @@ static void showFatalError(const char* what, Result rc) {
     consoleInit(nullptr);
     PadState pad;
     padInitializeDefault(&pad);
-    printf("\n  NXTree - erreur fatale\n\n");
+    printf("\n  %s\n\n", tr(Str::FATAL_TITLE));
     printf("  %s\n", what);
-    printf("  Code Result : 0x%08X (module %u, description %u)\n",
-           rc, R_MODULE(rc), R_DESCRIPTION(rc));
+    printf("  Result 0x%08X (module %u, description %u)\n", rc, R_MODULE(rc), R_DESCRIPTION(rc));
     if (SDL_GetError() && *SDL_GetError()) printf("  SDL : %s\n", SDL_GetError());
-    printf("\n  Appuyez sur + pour quitter.\n");
+    printf("\n  %s\n", tr(Str::FATAL_PRESS));
     while (appletMainLoop()) {
         padUpdate(&pad);
         if (padGetButtonsDown(&pad) & HidNpadButton_Plus) break;
@@ -30,6 +31,10 @@ static void showFatalError(const char* what, Result rc) {
 }
 
 int main(int argc, char** argv) {
+    // --- Configuration (NXTree.ini à côté du .nro) et langue ---
+    configInit(argc, argv);
+    i18nSetLang(resolveLanguage(config().language)); // affiné après le chargement de la police
+
     // --- Entrées : manette (mode portable ou Joy-Con/Pro Controller n°1) ---
     padConfigureInput(1, HidNpadStyleSet_NpadStandard);
     PadState pad;
@@ -38,7 +43,7 @@ int main(int argc, char** argv) {
 
     // --- SDL2 (vidéo uniquement : les entrées passent par libnx) ---
     if (SDL_Init(SDL_INIT_VIDEO) != 0) {
-        showFatalError("Echec de SDL_Init.", MAKERESULT(Module_HomebrewAbi, 10));
+        showFatalError(tr(Str::FATAL_SDL_INIT), MAKERESULT(Module_HomebrewAbi, 10));
         return 1;
     }
 
@@ -50,7 +55,7 @@ int main(int argc, char** argv) {
     if (!renderer) {
         if (window) SDL_DestroyWindow(window);
         SDL_Quit();
-        showFatalError("Impossible de creer la fenetre ou le rendu SDL.", MAKERESULT(Module_HomebrewAbi, 11));
+        showFatalError(tr(Str::FATAL_WINDOW), MAKERESULT(Module_HomebrewAbi, 11));
         return 1;
     }
     SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_BLEND);
@@ -62,9 +67,11 @@ int main(int argc, char** argv) {
         SDL_DestroyRenderer(renderer);
         SDL_DestroyWindow(window);
         SDL_Quit();
-        showFatalError("Impossible de charger la police systeme (service pl).", rc);
+        showFatalError(tr(Str::FATAL_FONT), rc);
         return 1;
     }
+
+    applyLanguageSetting(); // vérifie que la police couvre la langue choisie
 
     // Mode de lancement : applet (Album) = peu de RAM disponible
     AppletType at = appletGetAppletType();
@@ -125,14 +132,14 @@ int main(int argc, char** argv) {
                 ui.drawBrowser(tree, scanner);
                 break;
             case ScanState::Cancelled:
-                ui.drawMessage("Scan annulé", "", colors::warning);
+                ui.drawMessage(tr(Str::SCAN_CANCELLED), "", colors::warning);
                 break;
             case ScanState::Error: {
-                char buf[96];
+                char buf[160];
                 Result r = scanner.lastResult();
-                snprintf(buf, sizeof(buf), "Code Result : 0x%08X (module %u, description %u)", r,
+                snprintf(buf, sizeof(buf), tr(Str::RESULT_CODE), r,
                          R_MODULE(r), R_DESCRIPTION(r));
-                ui.drawMessage("Impossible d'ouvrir la carte SD", buf, colors::error);
+                ui.drawMessage(tr(Str::SD_OPEN_FAIL), buf, colors::error);
                 break;
             }
             case ScanState::Idle:
