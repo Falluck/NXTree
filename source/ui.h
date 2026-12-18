@@ -8,6 +8,7 @@
 
 #include "scanner.h"
 #include "tree.h"
+#include "treemap.h"
 
 static constexpr int kScreenW = 1280;
 static constexpr int kScreenH = 720;
@@ -40,12 +41,15 @@ private:
 
 class UI {
 public:
-    void init(SDL_Renderer* r, bool appletMode) { m_r = r; m_applet = appletMode; }
+    void init(SDL_Renderer* r, bool appletMode);
+    void exit();
 
     // À appeler une fois quand un scan se termine : réinitialise la vue.
     void onScanDone(Tree& tree);
     // Gestion des entrées sur l'écran de navigation.
-    void handleInput(Tree& tree, u64 down, u64 held);
+    // stickR : stick droit (curseur de la treemap) ; touch : état de l'écran tactile.
+    void handleInput(Tree& tree, u64 down, u64 held, HidAnalogStickState stickR,
+                     const HidTouchScreenState& touch);
 
     void drawScanProgress(Scanner& sc);
     void drawBrowser(Tree& tree, Scanner& sc);
@@ -62,7 +66,11 @@ private:
     void drawHeader(Tree* tree);
     void drawFooter(const std::string& left, const char* hint);
     void drawTreePanel(Tree& tree);
-    void drawDetailsPanel(Tree& tree, Scanner& sc);
+    void drawMapPanel(Tree& tree);
+    void handleTouch(Tree& tree, const HidTouchScreenState& touch);
+    void handleCursor(Tree& tree, HidAnalogStickState stickR);
+    void zoom(Tree& tree);
+    void selectFromMap(Tree& tree, uint32_t node);
     void drawExpander(int x, int y, bool expanded);
 
     // Arborescence
@@ -81,4 +89,10 @@ private:
     int m_sel = 0;                    // ligne sélectionnée
     int m_scroll = 0;                 // première ligne affichée
     KeyRepeat m_repeat;
+
+    // Treemap
+    Treemap m_map;
+    float m_curX = 0, m_curY = 0;     // curseur du stick droit (coordonnées écran)
+    bool m_cursorVisible = false;
+    bool m_touching = false;          // un doigt était posé à l'image précédente
 };
