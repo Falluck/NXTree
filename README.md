@@ -25,6 +25,10 @@ et liste les jeux installés sur la NAND et la SD.
 - **Suppression** d'un fichier ou d'un dossier depuis le menu contextuel (touche `-`), avec
   confirmation obligatoire (« Annuler » sélectionné par défaut). L'arborescence, la treemap, les
   extensions et l'espace libre sont mis à jour sans nouveau scan.
+- **Suppression ou archivage d'un jeu** via le système (service `ns`), exactement comme
+  Paramètres > Gestion des données : jeu de base, mises à jour et DLC, sur la NAND et la SD ;
+  les sauvegardes sont conservées. Disponible dans l'onglet Jeux installés et sur les `.nca`
+  d'un jeu dans l'arborescence.
 - **Taille allouée** : chaque fichier est arrondi à la taille de cluster (128 Kio par défaut,
   modifiable depuis le menu car l'API ne la fournit pas).
 - **Garde-fou mémoire** : si la mémoire manque (mode applet), le scan s'arrête proprement et le
@@ -44,7 +48,7 @@ et liste les jeux installés sur la NAND et la SD.
 | ZL / ZR | Page précédente / suivante |
 | Stick droit | Curseur dans la treemap (sélectionne l'élément survolé) |
 | Écran tactile | Toucher un rectangle ou une ligne pour le sélectionner |
-| - | Menu : supprimer, zoomer, changer la taille de cluster |
+| - | Menu : supprimer (fichier, dossier ou jeu), archiver un jeu, zoomer, taille de cluster |
 | + | Quitter |
 
 ## Suppression et chemins protégés
@@ -57,6 +61,10 @@ jeux inutilisables, certains chemins ne peuvent pas être supprimés :
 | Dossier et tout son contenu | `/Nintendo` (jeux et données : à gérer depuis les Paramètres), `/emuMMC`, `/bootloader`, `/switch/NXTree` |
 | Dossier seul (contenu supprimable) | `/`, `/atmosphere`, `/atmosphere/contents`, `/switch` |
 | Fichiers de démarrage | `payload.bin`, `boot.dat`, `boot.ini`, `hbmenu.nro`, `atmosphere/package3`, `atmosphere/stratosphere.romfs`, `atmosphere/hbl.nsp`, `atmosphere/fusee*.bin` |
+
+Les fichiers de `/Nintendo` ne sont jamais effacés directement : la console garderait le jeu
+dans ses registres (jeu « corrompu », DLC et mises à jour orphelins). Pour libérer la place
+d'un jeu, utiliser **Supprimer le jeu** ou **Archiver le jeu**, qui passent par le système.
 
 En cas d'échec, une partie du contenu a pu être supprimée : relancer le scan (X) pour
 retrouver un état exact.
