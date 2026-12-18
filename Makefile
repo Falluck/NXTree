@@ -14,7 +14,7 @@ include $(DEVKITPRO)/libnx/switch_rules
 # Application metadata (shown in the Homebrew Menu)
 #---------------------------------------------------------------------------------
 APP_TITLE   := NXTree
-APP_AUTHOR  := Alexandre
+APP_AUTHOR  := Falluck
 APP_VERSION := 1.0.0
 
 TARGET    := NXTree
