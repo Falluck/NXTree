@@ -6,6 +6,7 @@
 
 #include <vector>
 
+#include "extensions.h"
 #include "scanner.h"
 #include "tree.h"
 #include "treemap.h"
@@ -39,6 +40,9 @@ private:
     int m_frames = 0;
 };
 
+// Onglets (L / R)
+enum class Tab : int { Browser = 0, Extensions = 1, Games = 2, Count = 3 };
+
 class UI {
 public:
     void init(SDL_Renderer* r, bool appletMode);
@@ -67,6 +71,17 @@ private:
     void drawFooter(const std::string& left, const char* hint);
     void drawTreePanel(Tree& tree);
     void drawMapPanel(Tree& tree);
+    void drawTabs();
+    void drawExtPanel(Tree& tree);
+    void drawGamesPlaceholder();
+
+    // Onglets
+    void switchTab(Tree& tree, int delta);
+    void handleBrowserInput(Tree& tree, u64 down, u64 held);
+    void handleExtInput(Tree& tree, u64 down, u64 held);
+    void selectExt(Tree& tree, int index);
+    void updateHighlight(Tree& tree);
+
     void handleTouch(Tree& tree, const HidTouchScreenState& touch);
     void handleCursor(Tree& tree, HidAnalogStickState stickR);
     void zoom(Tree& tree);
@@ -89,6 +104,13 @@ private:
     int m_sel = 0;                    // ligne sélectionnée
     int m_scroll = 0;                 // première ligne affichée
     KeyRepeat m_repeat;
+
+    Tab m_tab = Tab::Browser;
+
+    // Onglet Extensions
+    std::vector<ExtStat> m_exts;
+    int m_extSel = 0;
+    int m_extScroll = 0;
 
     // Treemap
     Treemap m_map;

@@ -6,6 +6,8 @@
 #include <cmath>
 #include <cstring>
 
+#include "extensions.h"
+
 static constexpr float kMinSide = 2.0f;   // rectangles plus petits : non dessinés (regroupés dans le parent)
 static constexpr float kMinSplit = 4.0f;  // en dessous, un dossier n'est pas subdivisé
 static constexpr float kInsetMin = 8.0f;  // au-dessus, un dossier a une marge de 1 px (contour visible)
@@ -20,6 +22,12 @@ static constexpr float kAmbient = 0.20f;  // lumière ambiante
 static constexpr float kDiffuse = 0.95f;  // lumière diffuse
 // Direction de la lumière (1, 2, 10) normalisée : éclairage venant du haut à gauche
 static constexpr float kLx = -0.09759f, kLy = -0.19518f, kLz = 0.97590f;
+
+static inline SDL_Rect toPixels(float x, float y, float w, float h, int ox, int oy) {
+    int x0 = (int)(x + 0.5f), y0 = (int)(y + 0.5f);
+    int x1 = (int)(x + w + 0.5f), y1 = (int)(y + h + 0.5f);
+    return {ox + x0, oy + y0, x1 - x0, y1 - y0};
+}
 
 // =====================================================================
 // Couleurs par extension
@@ -121,6 +129,26 @@ void Treemap::setRoot(Tree& tree, uint32_t root) {
         layoutNode(tree, root, 0.0f, 0.0f, (float)m_area.w, (float)m_area.h, ctx);
     }
     render(tree);
+    computeHighlight(tree);
+}
+
+void Treemap::setHighlight(const Tree& tree, const std::string& key, bool enabled) {
+    if (key == m_hlKey && enabled == m_hlEnabled) return;
+    m_hlKey = key;
+    m_hlEnabled = enabled;
+    computeHighlight(tree);
+}
+
+// Précalcule les rectangles à surligner : dessinés en un seul appel à chaque image
+void Treemap::computeHighlight(const Tree& tree) {
+    m_hl.clear();
+    if (!m_hlEnabled) return;
+    for (const Rect& r : m_rects) {
+        const Node& n = tree.nodes[r.node];
+        if (n.isDir || extensionKey(n.name, r.contents) != m_hlKey) continue;
+        SDL_Rect px = toPixels(r.x, r.y, r.w, r.h, m_area.x, m_area.y);
+        if (px.w > 0 && px.h > 0) m_hl.push_back(px);
+    }
 }
 
 void Treemap::place(const Tree& tree, uint32_t node, float x, float y, float w, float h, const LayoutCtx& ctx) {
@@ -212,12 +240,6 @@ void Treemap::squarify(const Tree& tree, uint32_t parent, float x, float y, floa
 // =====================================================================
 // Rendu
 // =====================================================================
-static inline SDL_Rect toPixels(float x, float y, float w, float h, int ox, int oy) {
-    int x0 = (int)(x + 0.5f), y0 = (int)(y + 0.5f);
-    int x1 = (int)(x + w + 0.5f), y1 = (int)(y + h + 0.5f);
-    return {ox + x0, oy + y0, x1 - x0, y1 - y0};
-}
-
 static inline uint32_t argb(int r, int g, int b) {
     return 0xFF000000u | ((uint32_t)r << 16) | ((uint32_t)g << 8) | (uint32_t)b;
 }
@@ -286,7 +308,14 @@ const Treemap::Rect* Treemap::rectOf(const Tree& tree, uint32_t node) const {
 void Treemap::draw(const Tree& tree, uint32_t selected) {
     if (m_tex) SDL_RenderCopy(m_r, m_tex, nullptr, &m_area);
 
+    // Fichiers de l'extension sélectionnée : voile blanc translucide
+    if (!m_hl.empty()) {
+        SDL_SetRenderDrawColor(m_r, 255, 255, 255, 150);
+        SDL_RenderFillRects(m_r, m_hl.data(), (int)m_hl.size());
+    }
+
     // Surbrillance de la sélection : double contour blanc/noir pour rester visible sur toutes les couleurs
+    if (selected == kNoNode) return;
     const Rect* r = rectOf(tree, selected);
     if (!r) return;
     SDL_Rect px = toPixels(r->x, r->y, r->w, r->h, m_area.x, m_area.y);
