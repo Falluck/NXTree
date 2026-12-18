@@ -28,7 +28,7 @@ Lancer de préférence en **mode application** (maintenir R en lançant un jeu) 
 
 - [x] Étape 1 — Squelette (SDL2 + police système)
 - [x] Étape 2 — Scanner de la SD
-- [ ] Étape 3 — Panneau arborescence
+- [x] Étape 3 — Panneau arborescence
 - [ ] Étape 4 — Treemap
 - [ ] Étape 5 — Onglet Extensions
 - [ ] Étape 6 — Onglet Jeux installés
