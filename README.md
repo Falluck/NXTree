@@ -31,5 +31,5 @@ Lancer de préférence en **mode application** (maintenir R en lançant un jeu) 
 - [x] Étape 3 — Panneau arborescence
 - [x] Étape 4 — Treemap
 - [x] Étape 5 — Onglet Extensions
-- [ ] Étape 6 — Onglet Jeux installés
+- [x] Étape 6 — Onglet Jeux installés
 - [ ] Étape 7 — Finitions

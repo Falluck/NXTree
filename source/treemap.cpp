@@ -7,6 +7,7 @@
 #include <cstring>
 
 #include "extensions.h"
+#include "titles.h"
 
 static constexpr float kMinSide = 2.0f;   // rectangles plus petits : non dessinés (regroupés dans le parent)
 static constexpr float kMinSplit = 4.0f;  // en dessous, un dossier n'est pas subdivisé
@@ -186,6 +187,42 @@ void Treemap::layoutNode(const Tree& tree, uint32_t node, float x, float y, floa
     squarify(tree, node, x, y, w, h, ctx);
 }
 
+void squarifyRects(const std::vector<double>& sizes, float x, float y, float w, float h,
+                   std::vector<SDL_FRect>& out) {
+    out.assign(sizes.size(), SDL_FRect{0, 0, 0, 0});
+    double total = 0;
+    for (double v : sizes) total += v;
+    if (total <= 0 || w <= 0 || h <= 0) return;
+    const double scale = (double)w * (double)h / total;
+
+    size_t i = 0;
+    const size_t end = sizes.size();
+    while (i < end && sizes[i] > 0 && w >= 1.0f && h >= 1.0f) {
+        const double side = std::min(w, h), side2 = side * side;
+        const double maxArea = sizes[i] * scale;
+        size_t j = i;
+        double rowArea = 0.0, worstPrev = 1e300;
+        while (j < end && sizes[j] > 0) {
+            const double a = sizes[j] * scale, sum = rowArea + a;
+            const double worst = std::max(side2 * maxArea / (sum * sum), (sum * sum) / (side2 * a));
+            if (j > i && worst > worstPrev) break;
+            worstPrev = worst;
+            rowArea = sum;
+            j++;
+        }
+        const float thick = (float)(rowArea / side);
+        float pos = (w >= h) ? y : x;
+        for (size_t k = i; k < j; k++) {
+            const float len = (float)(sizes[k] * scale / thick);
+            out[k] = (w >= h) ? SDL_FRect{x, pos, thick, len} : SDL_FRect{pos, y, len, thick};
+            pos += len;
+        }
+        if (w >= h) { x += thick; w -= thick; }
+        else { y += thick; h -= thick; }
+        i = j;
+    }
+}
+
 // Algorithme squarified : les enfants (déjà triés par taille décroissante) sont placés
 // par rangées le long du plus petit côté, tant que le pire rapport d'aspect s'améliore.
 void Treemap::squarify(const Tree& tree, uint32_t parent, float x, float y, float w, float h, const LayoutCtx& ctx) {
@@ -273,10 +310,22 @@ void Treemap::render(const Tree& tree) {
             continue;
         }
 
-        // Couleur de base : par extension, avec variation pour les contenus Nintendo (.nca)
+        // Couleur de base : celle du jeu pour un contenu Nintendo identifié, sinon par extension
         const std::string ext = fileExtension(n.name);
-        SDL_Color c = r.contents ? contentsColor() : extensionColor(ext);
-        if (r.contents || ext == "nca" || ext == "ncz") c = varyByName(c, n.name);
+        const bool nca = r.contents || ext == "nca" || ext == "ncz";
+        int game = -1;
+        if (nca && m_titles) {
+            game = m_titles->gameForNca(n.name);
+            // Sur FAT32, un .nca est un dossier contenant des morceaux « 00 », « 01 »…
+            if (game < 0 && n.parent != kNoNode) game = m_titles->gameForNca(tree.nodes[n.parent].name);
+        }
+        SDL_Color c;
+        if (game >= 0) {
+            c = m_titles->games[game].color;
+        } else {
+            c = r.contents ? contentsColor() : extensionColor(ext);
+            if (nca) c = varyByName(c, n.name);
+        }
 
         // Ombrage coussin : normale de la surface en chaque pixel, éclairage diffus + ambiant
         const Cushion& cu = r.cushion;

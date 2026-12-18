@@ -9,6 +9,8 @@
 
 #include "tree.h"
 
+class Titles;
+
 // Extension d'un nom de fichier en minuscules, sans le point ("" si aucune).
 std::string fileExtension(const char* name);
 // Couleur associée à une extension (palette fixe, puis couleur dérivée d'un hachage).
@@ -18,8 +20,16 @@ SDL_Color contentsColor();
 // Vrai si le nœud est un dossier Nintendo/Contents (racine ou emuMMC) ou l'un de ses descendants.
 bool isUnderContents(const Tree& tree, uint32_t node);
 
+// Disposition squarified générique : `sizes` triées par ordre décroissant ; `out` reçoit un
+// rectangle par taille (largeur nulle si l'élément est trop petit pour être placé).
+void squarifyRects(const std::vector<double>& sizes, float x, float y, float w, float h,
+                   std::vector<SDL_FRect>& out);
+
 class Treemap {
 public:
+    // Jeux installés : permet de colorer les .nca par jeu (facultatif).
+    void setTitles(const Titles* titles) { m_titles = titles; }
+
     // Zone d'affichage à l'écran.
     void init(SDL_Renderer* r, SDL_Rect area);
     void destroy();
@@ -74,6 +84,7 @@ private:
 
     std::vector<uint32_t> m_pixels; // image de la treemap (ARGB8888), envoyée dans m_tex
 
+    const Titles* m_titles = nullptr;
     SDL_Renderer* m_r = nullptr;
     SDL_Rect m_area{};
     SDL_Texture* m_tex = nullptr;

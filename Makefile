@@ -39,7 +39,7 @@ CXXFLAGS := $(CFLAGS) -std=gnu++17 -fno-rtti -fno-exceptions
 ASFLAGS  := -g $(ARCH)
 LDFLAGS   = -specs=$(DEVKITPRO)/libnx/switch.specs -g $(ARCH) -Wl,-Map,$(notdir $*.map)
 
-LIBS     := $(shell $(PKGCONF) --static --libs SDL2_ttf sdl2) -lnx
+LIBS     := -lturbojpeg $(shell $(PKGCONF) --static --libs SDL2_ttf sdl2) -lnx
 
 LIBDIRS  := $(PORTLIBS) $(LIBNX)
 
