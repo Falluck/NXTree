@@ -3,6 +3,7 @@
 
 #include <cstdio>
 #include <cstdlib>
+#include <cstring>
 
 #include "font.h"
 
@@ -381,6 +382,7 @@ void UI::openMenu(Tree& tree) {
     m_menu.clear();
     m_menuSel = 0;
     m_protectReason = nullptr;
+    m_menuGame = -1;
     char buf[96];
 
     if (m_tab == Tab::Browser) {
@@ -390,7 +392,13 @@ void UI::openMenu(Tree& tree) {
         m_protectReason = deleteProtectionReason(path, n.isDir);
         m_menu.push_back({n.isDir ? "Supprimer le dossier…" : "Supprimer le fichier…", MenuAction::Delete,
                           m_protectReason == nullptr});
+        // Contenu d'un jeu identifié : suppression du jeu entier via le système
+        int game = ncaGame(tree, m_menuNode, true);
+        if (game >= 0) addGameMenuItems(game);
         if (n.isDir) m_menu.push_back({"Zoomer la treemap sur ce dossier", MenuAction::Zoom, true});
+    } else if (m_tab == Tab::Games && m_titles && m_titles->state() == TitlesState::Done &&
+               !m_titles->games.empty()) {
+        addGameMenuItems(m_gameSel);
     }
     snprintf(buf, sizeof(buf), "Taille de cluster : %s (changer)", formatSize(tree.clusterSize).c_str());
     m_menu.push_back({buf, MenuAction::Cluster, true});
@@ -399,6 +407,14 @@ void UI::openMenu(Tree& tree) {
     // Sélection initiale sur la première entrée disponible
     while (m_menuSel < (int)m_menu.size() - 1 && !m_menu[m_menuSel].enabled) m_menuSel++;
     m_modal = Modal::Menu;
+}
+
+void UI::addGameMenuItems(int game) {
+    m_menuGame = game;
+    const GameInfo& g = m_titles->games[game];
+    const bool installed = g.total() > 0;
+    m_menu.push_back({"Supprimer le jeu « " + g.name + " »…", MenuAction::DeleteGame, true});
+    m_menu.push_back({"Archiver le jeu (garder l'icône)…", MenuAction::ArchiveGame, installed});
 }
 
 void UI::cycleCluster(Tree& tree) {
@@ -415,6 +431,9 @@ void UI::cycleCluster(Tree& tree) {
 void UI::runMenuAction(Tree& tree, MenuAction action) {
     switch (action) {
         case MenuAction::Delete:
+        case MenuAction::DeleteGame:
+        case MenuAction::ArchiveGame:
+            m_pending = action;
             m_confirmDelete = false; // « Annuler » sélectionné par défaut
             m_modal = Modal::Confirm;
             break;
@@ -455,16 +474,23 @@ void UI::handleModal(Tree& tree, u64 down, u64 held) {
                 if (!m_confirmDelete) {
                     m_modal = Modal::Menu;
                 } else {
-                    const Node& n = tree.nodes[m_menuNode];
-                    if (m_deleter.start(tree.path(m_menuNode), n.isDir)) m_modal = Modal::Deleting;
-                    else m_modal = Modal::None;
+                    bool ok;
+                    if (m_pending == MenuAction::Delete) {
+                        const Node& n = tree.nodes[m_menuNode];
+                        ok = m_deleter.start(tree.path(m_menuNode), n.isDir);
+                    } else {
+                        ok = m_deleter.startApplication(m_titles->games[m_menuGame].appId,
+                                                        m_pending == MenuAction::ArchiveGame);
+                    }
+                    m_modal = ok ? Modal::Deleting : Modal::None;
                 }
             }
             break;
         case Modal::Deleting:
             // Attend la fin du thread : aucune entrée n'est acceptée pendant la suppression
             if (m_deleter.state() == DeleteState::Done || m_deleter.state() == DeleteState::Error) {
-                applyDeletion(tree);
+                if (m_pending == MenuAction::Delete) applyDeletion(tree);
+                else applyGameDeletion(tree);
                 m_modal = Modal::Result;
             }
             break;
@@ -516,6 +542,70 @@ void UI::applyDeletion(Tree& tree) {
     m_deleter.reset();
 }
 
+// Après la suppression d'un jeu par le système : met à jour l'arbre (seulement les .nca qui ont
+// réellement disparu de la SD), la liste des jeux et les vues.
+void UI::applyGameDeletion(Tree& tree) {
+    const bool archive = m_pending == MenuAction::ArchiveGame;
+    const GameInfo& g = m_titles->games[m_menuGame];
+    const std::string name = g.name;
+    const uint64_t size = g.total();
+
+    if (m_deleter.state() == DeleteState::Error) {
+        char buf[160];
+        Result r = m_deleter.lastResult();
+        snprintf(buf, sizeof(buf), "Code Result : 0x%08X (module %u, description %u)", r, R_MODULE(r),
+                 R_DESCRIPTION(r));
+        m_resultOk = false;
+        m_resultTitle = archive ? "Échec de l'archivage" : "Échec de la suppression du jeu";
+        m_resultDetail = buf;
+        m_deleter.reset();
+        return;
+    }
+
+    // Contenus du jeu présents dans l'arbre : on vérifie qu'ils ont bien disparu de la SD
+    // (le même jeu peut exister dans le Nintendo/Contents de l'autre système, sysNAND/emuMMC).
+    if (!tree.empty()) {
+        FsFileSystem fs;
+        if (R_SUCCEEDED(fsOpenSdCardFileSystem(&fs))) {
+            const uint32_t count = (uint32_t)tree.nodes.size();
+            for (uint32_t i = 1; i < count; i++) {
+                const Node& n = tree.nodes[i];
+                if (n.deleted || strlen(n.name) < 32 || m_titles->gameForNca(n.name) != m_menuGame) continue;
+                FsDirEntryType type;
+                if (R_FAILED(fsFsGetEntryType(&fs, tree.path(i).c_str(), &type))) tree.removeNode(i);
+            }
+            fsFsClose(&fs);
+        }
+    }
+    if (m_deleter.freeSpace()) tree.freeSpace = m_deleter.freeSpace();
+
+    // Liste des jeux et vues
+    m_titles->onGameDeleted(m_menuGame, archive);
+    if (m_gameSel >= (int)m_titles->games.size()) m_gameSel = m_titles->games.empty() ? 0 : (int)m_titles->games.size() - 1;
+    selectGame(m_gameSel);
+    layoutGamesMap();
+    if (!tree.empty()) {
+        uint32_t zr = m_map.root();
+        while (zr != 0 && tree.nodes[zr].deleted) zr = tree.nodes[zr].parent;
+        uint32_t sel = selectedNode();
+        while (sel != 0 && tree.nodes[sel].deleted) sel = tree.nodes[sel].parent;
+        selectNode(tree, sel);
+        m_exts = computeExtensions(tree);
+        if (m_extSel >= (int)m_exts.size()) m_extSel = m_exts.empty() ? 0 : (int)m_exts.size() - 1;
+        m_map.setRoot(tree, zr);
+        updateHighlight(tree);
+    }
+
+    char buf[64];
+    snprintf(buf, sizeof(buf), " en %.1f s", m_deleter.elapsedSeconds());
+    m_resultOk = true;
+    m_resultTitle = archive ? "Jeu archivé" : "Jeu supprimé";
+    m_resultDetail = "« " + name + " »  —  " + formatSize(size) + " libérés (NAND + SD)" + buf +
+                     "  ·  sauvegardes conservées";
+    m_deleter.reset();
+    m_menuGame = -1;
+}
+
 // Cadre centré sur fond assombri ; retourne sa position
 void UI::drawBox(int w, int h, SDL_Color border, int& x, int& y) {
     fill(0, 0, kScreenW, kScreenH, {0, 0, 0, 160});
@@ -534,13 +624,15 @@ void UI::drawModal(Tree& tree) {
         const int rowH = 40, w = 620, h = 96 + (int)m_menu.size() * rowH + (m_protectReason ? 34 : 0);
         drawBox(w, h, colors::accent, x, y);
         std::string title = (m_tab == Tab::Browser) ? (m_menuNode == 0 ? "sdmc:/" : tree.nodes[m_menuNode].name)
-                                                    : std::string("Options");
+                          : (m_menuGame >= 0 ? m_titles->games[m_menuGame].name : std::string("Options"));
         g_font.draw(title, cx, y + 18, 22, colors::text, 1, w - 40);
         int iy = y + 64;
         for (int i = 0; i < (int)m_menu.size(); i++) {
             const MenuItem& it = m_menu[i];
             if (i == m_menuSel) fill(x + 12, iy, w - 24, rowH - 4, colors::select);
-            SDL_Color c = !it.enabled ? colors::dim : (it.action == MenuAction::Delete ? colors::error : colors::text);
+            const bool danger = it.action == MenuAction::Delete || it.action == MenuAction::DeleteGame ||
+                                it.action == MenuAction::ArchiveGame;
+            SDL_Color c = !it.enabled ? colors::dim : (danger ? colors::error : colors::text);
             g_font.draw(it.label, x + 30, iy + 7, 19, c);
             iy += rowH;
             // Raison de la protection juste sous l'entrée « Supprimer » désactivée
@@ -555,16 +647,30 @@ void UI::drawModal(Tree& tree) {
     }
 
     if (m_modal == Modal::Confirm) {
-        const Node& n = tree.nodes[m_menuNode];
         const int w = 760, h = 300;
         drawBox(w, h, colors::error, x, y);
-        g_font.draw(n.isDir ? "Supprimer définitivement ce dossier ?" : "Supprimer définitivement ce fichier ?", cx,
-                    y + 20, 26, colors::error, 1);
-        g_font.draw(tree.path(m_menuNode), cx, y + 74, 18, colors::text, 1, w - 60);
-        std::string info = formatSize(n.size);
-        if (n.isDir) info += "  ·  " + formatCount(n.files) + " fichiers  ·  " + formatCount(n.dirs) + " dossiers";
-        g_font.draw(info, cx, y + 108, 18, colors::text, 1);
-        g_font.draw("Cette action est irréversible : il n'y a pas de corbeille.", cx, y + 148, 17, colors::warning, 1);
+        if (m_pending == MenuAction::Delete) {
+            const Node& n = tree.nodes[m_menuNode];
+            g_font.draw(n.isDir ? "Supprimer définitivement ce dossier ?" : "Supprimer définitivement ce fichier ?",
+                        cx, y + 20, 26, colors::error, 1);
+            g_font.draw(tree.path(m_menuNode), cx, y + 74, 18, colors::text, 1, w - 60);
+            std::string info = formatSize(n.size);
+            if (n.isDir) info += "  ·  " + formatCount(n.files) + " fichiers  ·  " + formatCount(n.dirs) + " dossiers";
+            g_font.draw(info, cx, y + 108, 18, colors::text, 1);
+            g_font.draw("Cette action est irréversible : il n'y a pas de corbeille.", cx, y + 148, 17,
+                        colors::warning, 1);
+        } else {
+            const GameInfo& g = m_titles->games[m_menuGame];
+            const bool archive = m_pending == MenuAction::ArchiveGame;
+            g_font.draw(archive ? "Archiver ce jeu ?" : "Supprimer ce jeu ?", cx, y + 20, 26, colors::error, 1);
+            g_font.draw(g.name, cx, y + 70, 20, colors::text, 1, w - 60);
+            std::string info = "Jeu de base, mises à jour et DLC  —  NAND " + formatSize(g.total(kNand)) + "  ·  SD " +
+                               formatSize(g.total(kSd));
+            g_font.draw(info, cx, y + 106, 17, colors::text, 1, w - 40);
+            g_font.draw(archive ? "L'icône reste sur l'écran d'accueil pour retélécharger le jeu. Sauvegardes conservées."
+                                : "Le jeu disparaît de l'écran d'accueil. Les sauvegardes sont conservées.",
+                        cx, y + 146, 16, colors::warning, 1, w - 40);
+        }
 
         // Boutons : Annuler (par défaut) / Supprimer
         const int bw = 220, bh = 46, by = y + h - 90;
@@ -580,8 +686,10 @@ void UI::drawModal(Tree& tree) {
     if (m_modal == Modal::Deleting) {
         const int w = 600, h = 170;
         drawBox(w, h, colors::warning, x, y);
-        g_font.draw("Suppression en cours…", cx, y + 24, 24, colors::text, 1);
-        g_font.draw(tree.path(m_menuNode), cx, y + 66, 16, colors::dim, 1, w - 60);
+        g_font.draw(m_pending == MenuAction::ArchiveGame ? "Archivage en cours…" : "Suppression en cours…", cx,
+                    y + 24, 24, colors::text, 1);
+        g_font.draw(m_pending == MenuAction::Delete ? tree.path(m_menuNode) : m_titles->games[m_menuGame].name, cx,
+                    y + 66, 16, colors::dim, 1, w - 60);
         // Barre d'activité (la durée totale n'est pas connue)
         const int bw = w - 80, bx = x + 40, by = y + 112;
         fill(bx, by, bw, 10, colors::track);
@@ -1096,7 +1204,7 @@ void UI::drawGamesTab() {
     for (const GameInfo& g : games) { nand += g.total(kNand); sd += g.total(kSd); }
     std::string left = formatCount(games.size()) + " jeux   —   NAND " + formatSize(nand) + "  ·  SD " +
                        formatSize(sd) + "  ·  Total " + formatSize(nand + sd);
-    drawFooter(left, "L/R onglet  ZL/ZR page  - options  X rescanner  + quitter");
+    drawFooter(left, "L/R onglet  ZL/ZR page  - menu  X rescanner  + quitter");
 }
 
 void UI::drawGameDetails(const GameInfo& g, int index) {

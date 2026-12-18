@@ -102,7 +102,7 @@ private:
     int ncaGame(const Tree& tree, uint32_t node, bool includeChunks) const;
 
     // Menu contextuel et suppression
-    enum class MenuAction : int { Delete, Zoom, Cluster, Close };
+    enum class MenuAction : int { Delete, DeleteGame, ArchiveGame, Zoom, Cluster, Close };
     struct MenuItem {
         std::string label;
         MenuAction action;
@@ -113,6 +113,8 @@ private:
     void runMenuAction(Tree& tree, MenuAction action);
     void cycleCluster(Tree& tree);
     void applyDeletion(Tree& tree);
+    void applyGameDeletion(Tree& tree);
+    void addGameMenuItems(int game);
     void drawBox(int w, int h, SDL_Color border, int& x, int& y);
 
     // Onglets
@@ -154,6 +156,8 @@ private:
     std::vector<MenuItem> m_menu;
     int m_menuSel = 0;
     uint32_t m_menuNode = 0;        // élément visé par le menu
+    int m_menuGame = -1;            // jeu visé par le menu (-1 : aucun)
+    MenuAction m_pending = MenuAction::Close; // action en attente de confirmation
     const char* m_protectReason = nullptr;
     bool m_confirmDelete = false;   // bouton choisi dans la confirmation (faux = Annuler)
     Deleter m_deleter;
