@@ -26,7 +26,7 @@ Lancer de préférence en **mode application** (maintenir R en lançant un jeu) 
 
 ## Avancement
 
-- [ ] Étape 1 — Squelette (SDL2 + police système)
+- [x] Étape 1 — Squelette (SDL2 + police système)
 - [ ] Étape 2 — Scanner de la SD
 - [ ] Étape 3 — Panneau arborescence
 - [ ] Étape 4 — Treemap
