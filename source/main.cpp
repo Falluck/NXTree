@@ -104,7 +104,7 @@ int main(int argc, char** argv) {
 
         if (scanner.running()) {
             if (down & HidNpadButton_B) scanner.cancel();
-        } else if (down & HidNpadButton_X) {
+        } else if ((down & HidNpadButton_X) && !ui.busy()) {
             scanner.start(&tree);
             st = prevState = scanner.state();
         } else if (st == ScanState::Done && !blocked) {
@@ -139,6 +139,7 @@ int main(int argc, char** argv) {
                 break;
         }
 
+        if (st == ScanState::Done) ui.drawModal(tree);
         ui.drawNotice();
         SDL_RenderPresent(renderer);
     }

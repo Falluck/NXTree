@@ -105,6 +105,7 @@ void UI::init(SDL_Renderer* r, bool appletMode) {
 }
 
 void UI::exit() {
+    m_deleter.join(); // ne jamais quitter au milieu d'une suppression
     m_map.destroy();
 }
 
@@ -136,9 +137,11 @@ void UI::rebuildRows(Tree& tree) {
         m_rows.push_back(r);
         const Node& n = tree.nodes[r.node];
         if (n.isDir && n.childCount && m_expanded[r.node]) {
-            // Empilés à l'envers pour conserver l'ordre (plus gros en premier)
-            for (uint32_t i = n.childCount; i > 0; i--)
-                stack.push_back({n.firstChild + i - 1, (uint16_t)(r.depth + 1)});
+            // Enfants encore présents (hors suppressions), du plus gros au plus petit ;
+            // empilés à l'envers pour conserver cet ordre
+            tree.liveChildren(r.node, m_tmpChildren);
+            for (size_t i = m_tmpChildren.size(); i > 0; i--)
+                stack.push_back({m_tmpChildren[i - 1], (uint16_t)(r.depth + 1)});
         }
     }
 
@@ -184,19 +187,19 @@ void UI::handleInput(Tree& tree, u64 down, u64 held, HidAnalogStickState stickR,
                      const HidTouchScreenState& touch) {
     if (m_rows.empty()) return;
 
+    // Fenêtre modale ouverte : elle reçoit toutes les entrées
+    if (m_modal != Modal::None) {
+        handleModal(tree, down, held);
+        return;
+    }
+
     if (down & HidNpadButton_L) switchTab(tree, -1);
     if (down & HidNpadButton_R) switchTab(tree, +1);
 
-    // Touche - : taille de cluster suivante, recalcul de la colonne « Allouée »
+    // Touche - : menu contextuel de l'élément sélectionné
     if (down & HidNpadButton_Minus) {
-        const size_t n = sizeof(kClusterSizes) / sizeof(kClusterSizes[0]);
-        size_t i = 0;
-        while (i < n && kClusterSizes[i] != tree.clusterSize) i++;
-        tree.setClusterSize(kClusterSizes[(i + 1) % n]);
-        std::string key = m_exts.empty() ? std::string() : m_exts[m_extSel].key;
-        m_exts = computeExtensions(tree);
-        for (size_t k = 0; k < m_exts.size(); k++)
-            if (m_exts[k].key == key) { m_extSel = (int)k; break; }
+        openMenu(tree);
+        return;
     }
 
     switch (m_tab) {
@@ -372,6 +375,232 @@ void UI::handleBrowserInput(Tree& tree, u64 down, u64 held) {
 }
 
 // =====================================================================
+// Menu contextuel (touche -) et suppression
+// =====================================================================
+void UI::openMenu(Tree& tree) {
+    m_menu.clear();
+    m_menuSel = 0;
+    m_protectReason = nullptr;
+    char buf[96];
+
+    if (m_tab == Tab::Browser) {
+        m_menuNode = selectedNode();
+        const Node& n = tree.nodes[m_menuNode];
+        const std::string path = tree.path(m_menuNode);
+        m_protectReason = deleteProtectionReason(path, n.isDir);
+        m_menu.push_back({n.isDir ? "Supprimer le dossier…" : "Supprimer le fichier…", MenuAction::Delete,
+                          m_protectReason == nullptr});
+        if (n.isDir) m_menu.push_back({"Zoomer la treemap sur ce dossier", MenuAction::Zoom, true});
+    }
+    snprintf(buf, sizeof(buf), "Taille de cluster : %s (changer)", formatSize(tree.clusterSize).c_str());
+    m_menu.push_back({buf, MenuAction::Cluster, true});
+    m_menu.push_back({"Fermer", MenuAction::Close, true});
+
+    // Sélection initiale sur la première entrée disponible
+    while (m_menuSel < (int)m_menu.size() - 1 && !m_menu[m_menuSel].enabled) m_menuSel++;
+    m_modal = Modal::Menu;
+}
+
+void UI::cycleCluster(Tree& tree) {
+    const size_t n = sizeof(kClusterSizes) / sizeof(kClusterSizes[0]);
+    size_t i = 0;
+    while (i < n && kClusterSizes[i] != tree.clusterSize) i++;
+    tree.setClusterSize(kClusterSizes[(i + 1) % n]);
+    std::string key = m_exts.empty() ? std::string() : m_exts[m_extSel].key;
+    m_exts = computeExtensions(tree);
+    for (size_t k = 0; k < m_exts.size(); k++)
+        if (m_exts[k].key == key) { m_extSel = (int)k; break; }
+}
+
+void UI::runMenuAction(Tree& tree, MenuAction action) {
+    switch (action) {
+        case MenuAction::Delete:
+            m_confirmDelete = false; // « Annuler » sélectionné par défaut
+            m_modal = Modal::Confirm;
+            break;
+        case MenuAction::Zoom:
+            m_map.setRoot(tree, m_menuNode);
+            m_modal = Modal::None;
+            break;
+        case MenuAction::Cluster: {
+            cycleCluster(tree);
+            char buf[96];
+            snprintf(buf, sizeof(buf), "Taille de cluster : %s (changer)", formatSize(tree.clusterSize).c_str());
+            m_menu[m_menuSel].label = buf; // le menu reste ouvert pour enchaîner les changements
+            break;
+        }
+        case MenuAction::Close:
+            m_modal = Modal::None;
+            break;
+    }
+}
+
+void UI::handleModal(Tree& tree, u64 down, u64 held) {
+    switch (m_modal) {
+        case Modal::Menu: {
+            u64 nav = m_repeat.update(down, held, kRepeatMask);
+            const int n = (int)m_menu.size();
+            if (nav & kNavUp) m_menuSel = (m_menuSel + n - 1) % n;
+            if (nav & kNavDown) m_menuSel = (m_menuSel + 1) % n;
+            if (down & (HidNpadButton_B | HidNpadButton_Minus)) m_modal = Modal::None;
+            else if ((down & HidNpadButton_A) && m_menu[m_menuSel].enabled)
+                runMenuAction(tree, m_menu[m_menuSel].action);
+            break;
+        }
+        case Modal::Confirm:
+            if (down & (kNavLeft | kNavRight)) m_confirmDelete = !m_confirmDelete;
+            if (down & HidNpadButton_B) {
+                m_modal = Modal::Menu;
+            } else if (down & HidNpadButton_A) {
+                if (!m_confirmDelete) {
+                    m_modal = Modal::Menu;
+                } else {
+                    const Node& n = tree.nodes[m_menuNode];
+                    if (m_deleter.start(tree.path(m_menuNode), n.isDir)) m_modal = Modal::Deleting;
+                    else m_modal = Modal::None;
+                }
+            }
+            break;
+        case Modal::Deleting:
+            // Attend la fin du thread : aucune entrée n'est acceptée pendant la suppression
+            if (m_deleter.state() == DeleteState::Done || m_deleter.state() == DeleteState::Error) {
+                applyDeletion(tree);
+                m_modal = Modal::Result;
+            }
+            break;
+        case Modal::Result:
+            if (down & (HidNpadButton_A | HidNpadButton_B)) m_modal = Modal::None;
+            break;
+        default:
+            break;
+    }
+}
+
+// Met à jour l'arbre, les vues et l'espace libre après la suppression
+void UI::applyDeletion(Tree& tree) {
+    const Node& n = tree.nodes[m_menuNode];
+    const std::string name = n.name;
+    const uint64_t size = n.size;
+
+    if (m_deleter.state() == DeleteState::Error) {
+        char buf[160];
+        Result r = m_deleter.lastResult();
+        snprintf(buf, sizeof(buf), "Code Result : 0x%08X (module %u, description %u)", r, R_MODULE(r),
+                 R_DESCRIPTION(r));
+        m_resultOk = false;
+        m_resultTitle = "Échec de la suppression";
+        m_resultDetail = std::string(buf) + "  —  une partie du contenu a pu être supprimée : relancez le scan (X).";
+        m_deleter.reset();
+        return;
+    }
+
+    const uint32_t parent = n.parent;
+    tree.removeNode(m_menuNode);
+    if (m_deleter.freeSpace()) tree.freeSpace = m_deleter.freeSpace();
+
+    // Si la treemap était zoomée dans l'élément supprimé, on remonte au premier ancêtre restant
+    uint32_t zr = m_map.root();
+    while (zr != 0 && tree.nodes[zr].deleted) zr = tree.nodes[zr].parent;
+
+    selectNode(tree, parent); // reconstruit aussi les lignes (l'élément disparaît)
+    m_exts = computeExtensions(tree);
+    if (m_extSel >= (int)m_exts.size()) m_extSel = m_exts.empty() ? 0 : (int)m_exts.size() - 1;
+    m_map.setRoot(tree, zr);
+    updateHighlight(tree);
+
+    char buf[64];
+    snprintf(buf, sizeof(buf), " en %.1f s", m_deleter.elapsedSeconds());
+    m_resultOk = true;
+    m_resultTitle = "Suppression terminée";
+    m_resultDetail = "« " + name + " » supprimé  —  " + formatSize(size) + " libérés" + buf;
+    m_deleter.reset();
+}
+
+// Cadre centré sur fond assombri ; retourne sa position
+void UI::drawBox(int w, int h, SDL_Color border, int& x, int& y) {
+    fill(0, 0, kScreenW, kScreenH, {0, 0, 0, 160});
+    x = (kScreenW - w) / 2;
+    y = (kScreenH - h) / 2;
+    fill(x - 2, y - 2, w + 4, h + 4, border);
+    fill(x, y, w, h, colors::panel);
+}
+
+void UI::drawModal(Tree& tree) {
+    if (m_modal == Modal::None) return;
+    const int cx = kScreenW / 2;
+    int x, y;
+
+    if (m_modal == Modal::Menu) {
+        const int rowH = 40, w = 620, h = 96 + (int)m_menu.size() * rowH + (m_protectReason ? 34 : 0);
+        drawBox(w, h, colors::accent, x, y);
+        std::string title = (m_tab == Tab::Browser) ? (m_menuNode == 0 ? "sdmc:/" : tree.nodes[m_menuNode].name)
+                                                    : std::string("Options");
+        g_font.draw(title, cx, y + 18, 22, colors::text, 1, w - 40);
+        int iy = y + 64;
+        for (int i = 0; i < (int)m_menu.size(); i++) {
+            const MenuItem& it = m_menu[i];
+            if (i == m_menuSel) fill(x + 12, iy, w - 24, rowH - 4, colors::select);
+            SDL_Color c = !it.enabled ? colors::dim : (it.action == MenuAction::Delete ? colors::error : colors::text);
+            g_font.draw(it.label, x + 30, iy + 7, 19, c);
+            iy += rowH;
+            // Raison de la protection juste sous l'entrée « Supprimer » désactivée
+            if (it.action == MenuAction::Delete && !it.enabled && m_protectReason) {
+                g_font.draw(std::string("Protégé : ") + m_protectReason, x + 30, iy - 6, 15, colors::warning, 0,
+                            w - 60);
+                iy += 34;
+            }
+        }
+        g_font.draw("A choisir   B fermer", cx, y + h - 30, 15, colors::dim, 1);
+        return;
+    }
+
+    if (m_modal == Modal::Confirm) {
+        const Node& n = tree.nodes[m_menuNode];
+        const int w = 760, h = 300;
+        drawBox(w, h, colors::error, x, y);
+        g_font.draw(n.isDir ? "Supprimer définitivement ce dossier ?" : "Supprimer définitivement ce fichier ?", cx,
+                    y + 20, 26, colors::error, 1);
+        g_font.draw(tree.path(m_menuNode), cx, y + 74, 18, colors::text, 1, w - 60);
+        std::string info = formatSize(n.size);
+        if (n.isDir) info += "  ·  " + formatCount(n.files) + " fichiers  ·  " + formatCount(n.dirs) + " dossiers";
+        g_font.draw(info, cx, y + 108, 18, colors::text, 1);
+        g_font.draw("Cette action est irréversible : il n'y a pas de corbeille.", cx, y + 148, 17, colors::warning, 1);
+
+        // Boutons : Annuler (par défaut) / Supprimer
+        const int bw = 220, bh = 46, by = y + h - 90;
+        const int bx1 = cx - bw - 20, bx2 = cx + 20;
+        fill(bx1, by, bw, bh, !m_confirmDelete ? colors::select : colors::track);
+        fill(bx2, by, bw, bh, m_confirmDelete ? colors::error : colors::track);
+        g_font.draw("Annuler", bx1 + bw / 2, by + 11, 20, colors::text, 1);
+        g_font.draw("Supprimer", bx2 + bw / 2, by + 11, 20, colors::text, 1);
+        g_font.draw("Gauche / Droite choisir   A valider   B retour", cx, y + h - 32, 15, colors::dim, 1);
+        return;
+    }
+
+    if (m_modal == Modal::Deleting) {
+        const int w = 600, h = 170;
+        drawBox(w, h, colors::warning, x, y);
+        g_font.draw("Suppression en cours…", cx, y + 24, 24, colors::text, 1);
+        g_font.draw(tree.path(m_menuNode), cx, y + 66, 16, colors::dim, 1, w - 60);
+        // Barre d'activité (la durée totale n'est pas connue)
+        const int bw = w - 80, bx = x + 40, by = y + 112;
+        fill(bx, by, bw, 10, colors::track);
+        int t = (int)(m_deleter.elapsedSeconds() * 300) % (bw + 120);
+        int sx = std::max(bx, bx + t - 120), ex = std::min(bx + bw, bx + t);
+        if (ex > sx) fill(sx, by, ex - sx, 10, colors::warning);
+        return;
+    }
+
+    if (m_modal == Modal::Result) {
+        const int w = 760, h = 190;
+        drawBox(w, h, m_resultOk ? colors::accent : colors::error, x, y);
+        g_font.draw(m_resultTitle, cx, y + 24, 24, m_resultOk ? colors::text : colors::error, 1);
+        g_font.draw(m_resultDetail, cx, y + 76, 17, colors::text, 1, w - 50);
+        g_font.draw("A : fermer", cx, y + h - 40, 16, colors::dim, 1);
+    }
+}
+
+// =====================================================================
 // Treemap : zoom, curseur, tactile
 // =====================================================================
 
@@ -506,7 +735,7 @@ void UI::drawHeader(Tree* tree) {
         if (tree->truncated) x += g_font.draw("Scan incomplet : mémoire insuffisante", x, 40, 14, colors::error) + 16;
         const Node& root = tree->root();
         char buf[200];
-        snprintf(buf, sizeof(buf), "Scan %.1f s  ·  %s fichiers  ·  %s dossiers  ·  %u erreur(s)  ·  cluster %s (touche -)",
+        snprintf(buf, sizeof(buf), "Scan %.1f s  ·  %s fichiers  ·  %s dossiers  ·  %u erreur(s)  ·  cluster %s",
                  m_scanSeconds, formatCount(root.files).c_str(), formatCount(root.dirs).c_str(), tree->errors,
                  formatSize(tree->clusterSize).c_str());
         g_font.draw(buf, x, 40, 14, colors::dim, 0, kScreenW - 440 - x);
@@ -684,7 +913,7 @@ void UI::drawBrowser(Tree& tree, Scanner& sc) {
             uint64_t total = tree.root().size;
             std::string left = e.label + "   —   " + formatSize(e.size) + "  ·  " + formatCount(e.files) +
                                " fichiers  ·  " + formatPct(total ? (double)e.size * 100.0 / (double)total : 0.0);
-            drawFooter(left, "L/R onglet  ZL/ZR page  Y zoom  stick D curseur  X rescanner  + quitter");
+            drawFooter(left, "L/R onglet  ZL/ZR page  Y zoom  - options  X rescanner  + quitter");
         }
         return;
     }
@@ -699,7 +928,7 @@ void UI::drawBrowser(Tree& tree, Scanner& sc) {
     if (n.isDir) left += "  ·  " + formatCount(n.files) + " fichiers";
     int game = ncaGame(tree, sel, true);
     if (game >= 0) left += "  ·  Jeu : " + m_titles->games[game].name;
-    drawFooter(left, "L/R onglet  A déplier  B parent  Y zoom  stick D curseur  X rescanner  + quitter");
+    drawFooter(left, "L/R onglet  A déplier  B parent  Y zoom  - menu  X rescanner  + quitter");
 }
 
 // Onglet Extensions : liste triée par taille totale, avec la couleur de la treemap
@@ -867,7 +1096,7 @@ void UI::drawGamesTab() {
     for (const GameInfo& g : games) { nand += g.total(kNand); sd += g.total(kSd); }
     std::string left = formatCount(games.size()) + " jeux   —   NAND " + formatSize(nand) + "  ·  SD " +
                        formatSize(sd) + "  ·  Total " + formatSize(nand + sd);
-    drawFooter(left, "L/R onglet  ZL/ZR page  X rescanner  + quitter");
+    drawFooter(left, "L/R onglet  ZL/ZR page  - options  X rescanner  + quitter");
 }
 
 void UI::drawGameDetails(const GameInfo& g, int index) {
