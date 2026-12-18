@@ -6,7 +6,8 @@ NXTree parcourt la carte SD, affiche son contenu sous forme d'arborescence trié
 et de **treemap** (carte proportionnelle avec effet coussin), regroupe l'espace par extension
 et liste les jeux installés sur la NAND et la SD.
 
-> Outil en **lecture seule** : il n'écrit, ne modifie ni ne supprime rien sur la SD ou la NAND.
+> NXTree n'écrit rien sur la SD ou la NAND, à une exception près : la **suppression** d'un
+> fichier ou d'un dossier, lancée volontairement depuis le menu (touche `-`) et confirmée.
 
 ## Fonctionnalités
 
@@ -21,8 +22,11 @@ et liste les jeux installés sur la NAND et la SD.
 - **Onglet Jeux installés** : taille par jeu (jeu de base, mise à jour, DLC) sur la NAND et la
   SD, avec icônes et mini-treemap. Dans la treemap principale, les fichiers `.nca` prennent la
   couleur de leur jeu et l'arborescence affiche le nom du jeu.
+- **Suppression** d'un fichier ou d'un dossier depuis le menu contextuel (touche `-`), avec
+  confirmation obligatoire (« Annuler » sélectionné par défaut). L'arborescence, la treemap, les
+  extensions et l'espace libre sont mis à jour sans nouveau scan.
 - **Taille allouée** : chaque fichier est arrondi à la taille de cluster (128 Kio par défaut,
-  modifiable avec la touche `-` car l'API ne la fournit pas).
+  modifiable depuis le menu car l'API ne la fournit pas).
 - **Garde-fou mémoire** : si la mémoire manque (mode applet), le scan s'arrête proprement et le
   résultat partiel est signalé.
 
@@ -40,8 +44,22 @@ et liste les jeux installés sur la NAND et la SD.
 | ZL / ZR | Page précédente / suivante |
 | Stick droit | Curseur dans la treemap (sélectionne l'élément survolé) |
 | Écran tactile | Toucher un rectangle ou une ligne pour le sélectionner |
-| - | Changer la taille de cluster (colonne Allouée) |
+| - | Menu : supprimer, zoomer, changer la taille de cluster |
 | + | Quitter |
+
+## Suppression et chemins protégés
+
+La suppression est **définitive** (pas de corbeille). Pour éviter de rendre la console ou les
+jeux inutilisables, certains chemins ne peuvent pas être supprimés :
+
+| Protection | Chemins |
+|---|---|
+| Dossier et tout son contenu | `/Nintendo` (jeux et données : à gérer depuis les Paramètres), `/emuMMC`, `/bootloader`, `/switch/NXTree` |
+| Dossier seul (contenu supprimable) | `/`, `/atmosphere`, `/atmosphere/contents`, `/switch` |
+| Fichiers de démarrage | `payload.bin`, `boot.dat`, `boot.ini`, `hbmenu.nro`, `atmosphere/package3`, `atmosphere/stratosphere.romfs`, `atmosphere/hbl.nsp`, `atmosphere/fusee*.bin` |
+
+En cas d'échec, une partie du contenu a pu être supprimée : relancer le scan (X) pour
+retrouver un état exact.
 
 ## Installation
 
@@ -80,6 +98,7 @@ source/
 ├── treemap.*       disposition squarified, ombrage coussin, couleurs par extension
 ├── extensions.*    statistiques par extension
 ├── titles.*        jeux installés (ns, ncm), icônes décodées par turbojpeg
+├── deleter.*       suppression dans un thread et règles de protection des chemins
 ├── ui.*            onglets, panneaux, barres d'état, entrées (manette, stick, tactile)
 └── font.*          police système (service pl) et cache de textes
 ```
@@ -103,3 +122,4 @@ Points notables :
 - [x] Étape 5 — Onglet Extensions
 - [x] Étape 6 — Onglet Jeux installés
 - [x] Étape 7 — Finitions
+- [x] Suppression depuis le menu contextuel
