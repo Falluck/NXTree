@@ -1,7 +1,7 @@
-"""Génère icon.jpg (256x256) : une petite treemap « coussin » avec le nom de l'application.
+"""Generates icon.jpg (256x256): a small "cushion" treemap with the application name.
 
-Usage : python tools/make_icon.py [chemin_sortie]
-Nécessite Pillow. Le résultat est versionné ; ce script sert à le régénérer.
+Usage: python tools/make_icon.py [output_path]
+Requires Pillow. The result is committed; this script is used to regenerate it.
 """
 import math
 import sys
@@ -10,24 +10,24 @@ from pathlib import Path
 from PIL import Image, ImageDraw, ImageFont
 
 SIZE = 256
-BAND = 64  # bandeau du bas pour le titre
+BAND = 64  # bottom band for the title
 BG = (24, 24, 28)
 
-# Mêmes teintes que la palette de la treemap (treemap.cpp / titles.cpp)
+# Same hues as the treemap palette (treemap.cpp / titles.cpp)
 BLOCKS = [
-    (0.36, (215, 80, 150)),   # contenus Nintendo
+    (0.36, (215, 80, 150)),   # Nintendo contents
     (0.20, (230, 95, 60)),    # nsp
     (0.14, (80, 160, 245)),   # nro
     (0.10, (100, 200, 100)),  # images
     (0.08, (205, 175, 75)),   # archives
     (0.06, (175, 120, 225)),  # audio
-    (0.04, (50, 185, 175)),   # vidéos
-    (0.02, (165, 165, 170)),  # texte
+    (0.04, (50, 185, 175)),   # videos
+    (0.02, (165, 165, 170)),  # text
 ]
 
 
 def squarify(sizes, x, y, w, h):
-    """Disposition squarified (même algorithme que l'application)."""
+    """Squarified layout (same algorithm as the application)."""
     total = sum(sizes)
     scale = w * h / total
     out, i = [], 0
@@ -56,14 +56,14 @@ def squarify(sizes, x, y, w, h):
 
 
 def cushion(img, rect, color):
-    """Ombrage coussin d'un rectangle (une seule bosse parabolique)."""
+    """Cushion shading of a rectangle (a single parabolic bump)."""
     x, y, w, h = rect
     px = img.load()
     lx, ly, lz = -0.09759, -0.19518, 0.97590
     x0, y0, x1, y1 = int(round(x)), int(round(y)), int(round(x + w)), int(round(y + h))
     for py in range(y0, y1 - 1):
         for pxx in range(x0, x1 - 1):
-            # Dérivées de z = 4·hgt·(u - u²) sur [0, 1]
+            # Derivatives of z = 4·hgt·(u - u²) over [0, 1]
             u = (pxx + 0.5 - x) / w
             v = (py + 0.5 - y) / h
             nx = -(0.9 * 4 * (1 - 2 * u)) / w * 40
@@ -98,7 +98,7 @@ def main():
     draw.text(((SIZE - tw) / 2 - bbox[0], SIZE - BAND + (BAND - th) / 2 - bbox[1] - 2), text,
               font=font, fill=(235, 235, 240))
     img.save(out, "JPEG", quality=92)
-    print(f"Icône écrite : {out}")
+    print(f"Icon written: {out}")
 
 
 if __name__ == "__main__":

@@ -1,4 +1,4 @@
-// tree.cpp — Construction, agrégation et tri de l'arbre
+// tree.cpp — Tree construction, aggregation and sorting
 #include "tree.h"
 
 #include "i18n.h"
@@ -8,7 +8,7 @@
 #include <cstring>
 #include <malloc.h>
 
-// Bornes du tas fournies par libnx / libsysbase
+// Heap bounds provided by libnx / libsysbase
 extern "C" char* fake_heap_start;
 extern "C" char* fake_heap_end;
 
@@ -17,7 +17,7 @@ size_t heapUsed() { return (size_t)mallinfo().uordblks; }
 
 const char* StringPool::add(const char* s, size_t len) {
     size_t need = len + 1;
-    if (need > kChunk) need = kChunk, len = kChunk - 1; // nom anormalement long : tronqué
+    if (need > kChunk) need = kChunk, len = kChunk - 1; // abnormally long name: truncated
     if (m_pos + need > kChunk) {
         m_chunks.emplace_back(new char[kChunk]);
         m_pos = 0;
@@ -38,7 +38,7 @@ void StringPool::clear() {
 }
 
 void Tree::clear() {
-    std::deque<Node>().swap(nodes); // libère réellement la mémoire
+    std::deque<Node>().swap(nodes); // actually frees the memory
     names.clear();
     totalSpace = freeSpace = 0;
     errors = 0;
@@ -61,8 +61,8 @@ void Tree::finalize() {
     const uint32_t count = (uint32_t)nodes.size();
     if (count == 0) return;
 
-    // 1) Remontée des tailles : les enfants ont un index supérieur à leur parent,
-    //    donc en parcourant à l'envers, chaque nœud est complet avant d'être ajouté.
+    // 1) Size propagation: children have a higher index than their parent,
+    //    so when iterating backwards, each node is complete before being added.
     for (uint32_t i = count - 1; i > 0; i--) {
         const Node& c = nodes[i];
         Node& p = nodes[c.parent];
@@ -76,9 +76,9 @@ void Tree::finalize() {
         }
     }
 
-    // 2) Tri des enfants de chaque dossier par taille décroissante.
-    //    Déplacer un nœud dossier ne déplace pas son bloc d'enfants : il suffit
-    //    ensuite de corriger le champ « parent » de ses enfants.
+    // 2) Sorts the children of each folder by decreasing size.
+    //    Moving a folder node does not move its block of children: it is then
+    //    enough to fix the "parent" field of its children.
     for (uint32_t i = 0; i < count; i++) {
         Node& d = nodes[i];
         if (!d.isDir || d.childCount < 2) continue;
@@ -104,8 +104,8 @@ void Tree::setClusterSize(uint32_t size) {
         Node& n = nodes[i];
         n.alloc = (n.isDir || n.deleted) ? 0 : roundAlloc(n.size);
     }
-    // Les enfants ont toujours un index supérieur à leur parent (le tri ne permute
-    // qu'à l'intérieur d'un bloc de frères) : un passage à rebours suffit.
+    // Children always have a higher index than their parent (sorting only permutes
+    // within a block of siblings): a single backward pass is enough.
     for (uint32_t i = count - 1; i > 0; i--)
         if (!nodes[i].deleted) nodes[nodes[i].parent].alloc += nodes[i].alloc;
 }
@@ -114,7 +114,7 @@ void Tree::removeNode(uint32_t idx) {
     if (idx == 0 || idx >= nodes.size() || nodes[idx].deleted) return;
     const Node& n = nodes[idx];
 
-    // 1) Retranche ses totaux de tous les ancêtres
+    // 1) Subtracts its totals from all ancestors
     const uint64_t size = n.size, alloc = n.alloc;
     const uint32_t files = n.isDir ? n.files : 1;
     const uint32_t dirs = n.isDir ? n.dirs + 1 : 0;
@@ -126,7 +126,7 @@ void Tree::removeNode(uint32_t idx) {
         a.dirs -= dirs;
     }
 
-    // 2) Marque le nœud et tout son contenu (parcours itératif des blocs d'enfants)
+    // 2) Marks the node and all its contents (iterative walk over the child blocks)
     std::vector<uint32_t> stack{idx};
     while (!stack.empty()) {
         uint32_t i = stack.back();
@@ -148,7 +148,7 @@ void Tree::liveChildren(uint32_t idx, std::vector<uint32_t>& out) const {
         if (!out.empty() && nodes[c].size > nodes[out.back()].size) sorted = false;
         out.push_back(c);
     }
-    // Après une suppression, les tailles des dossiers ont pu changer : on retrie si besoin
+    // After a deletion, folder sizes may have changed: re-sort if needed
     if (!sorted)
         std::stable_sort(out.begin(), out.end(),
                          [this](uint32_t a, uint32_t b) { return nodes[a].size > nodes[b].size; });
@@ -176,7 +176,7 @@ std::string formatSize(uint64_t bytes) {
     int u = 0;
     while (v >= 1024.0 && u < 4) { v /= 1024.0; u++; }
     snprintf(buf, sizeof(buf), v < 10 ? "%.2f %s" : (v < 100 ? "%.1f %s" : "%.0f %s"), v, sizeUnit(u));
-    // Séparateur décimal de la langue courante
+    // Decimal separator of the current language
     const char sep = decimalSeparator();
     for (char* c = buf; *c; c++) if (*c == '.') *c = sep;
     return buf;
@@ -187,7 +187,7 @@ std::string formatCount(uint64_t n) {
     std::string out;
     const char* sep = thousandsSeparator();
     for (size_t i = 0; i < s.size(); i++) {
-        // Séparateur de milliers tous les 3 chiffres en partant de la droite
+        // Thousands separator every 3 digits, starting from the right
         if (i > 0 && (s.size() - i) % 3 == 0) out += sep;
         out += s[i];
     }

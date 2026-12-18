@@ -1,4 +1,4 @@
-// extensions.h — Statistiques par extension de fichier (onglet « Extensions »)
+// extensions.h — Statistics per file extension ("Extensions" tab)
 #pragma once
 
 #include <SDL2/SDL.h>
@@ -8,20 +8,20 @@
 
 #include "tree.h"
 
-// Clé spéciale regroupant les fichiers de Nintendo/Contents (même couleur que dans la treemap)
+// Special key grouping the files of Nintendo/Contents (same color as in the treemap)
 extern const char* const kContentsKey;
 
 struct ExtStat {
-    std::string key;    // extension en minuscules, "" (aucune) ou kContentsKey
-    std::string label;  // texte affiché (dans la langue courante au moment du calcul)
-    SDL_Color color;    // couleur utilisée dans la treemap
+    std::string key;    // lowercase extension, "" (none) or kContentsKey
+    std::string label;  // displayed text (in the current language at computation time)
+    SDL_Color color;    // color used in the treemap
     uint64_t size = 0;
     uint64_t alloc = 0;
     uint32_t files = 0;
 };
 
-// Clé d'extension d'un fichier, en tenant compte de Nintendo/Contents.
+// Extension key of a file, taking Nintendo/Contents into account.
 std::string extensionKey(const char* name, bool underContents);
 
-// Parcourt tout l'arbre et retourne les extensions triées par taille décroissante.
+// Walks the whole tree and returns the extensions sorted by decreasing size.
 std::vector<ExtStat> computeExtensions(const Tree& tree);

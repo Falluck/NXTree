@@ -1,4 +1,4 @@
-// scanner.h — Parcours de la carte SD dans un thread séparé (API fs native de libnx)
+// scanner.h — Traversal of the SD card in a separate thread (native libnx fs API)
 #pragma once
 
 #include <switch.h>
@@ -8,27 +8,27 @@
 #include "tree.h"
 
 enum class ScanState : int {
-    Idle,       // aucun scan lancé
-    Scanning,   // parcours des dossiers en cours
-    Finalizing, // agrégation des tailles et tri
-    Done,       // terminé, l'arbre est utilisable
-    Cancelled,  // annulé par l'utilisateur (l'arbre est vidé)
-    Error,      // erreur fatale (voir lastResult)
+    Idle,       // no scan started
+    Scanning,   // folder traversal in progress
+    Finalizing, // size aggregation and sorting
+    Done,       // finished, the tree is usable
+    Cancelled,  // cancelled by the user (the tree is cleared)
+    Error,      // fatal error (see lastResult)
 };
 
 class Scanner {
 public:
-    // Lance le scan de la SD dans `tree` (qui est vidé au préalable).
+    // Starts scanning the SD card into `tree` (which is cleared first).
     Result start(Tree* tree);
-    // Demande l'arrêt du scan (B).
+    // Requests the scan to stop (B).
     void cancel() { m_cancel = true; }
-    // Attend la fin du thread et le libère. À appeler avant de relancer ou de quitter.
+    // Waits for the thread to finish and frees it. Call before restarting or exiting.
     void join();
 
     ScanState state() const { return (ScanState)m_state.load(); }
     bool running() const { auto s = state(); return s == ScanState::Scanning || s == ScanState::Finalizing; }
 
-    // Progression (lisible depuis le thread de l'interface)
+    // Progress (readable from the UI thread)
     uint64_t files() const { return m_files; }
     uint64_t dirs() const { return m_dirs; }
     uint64_t bytes() const { return m_bytes; }

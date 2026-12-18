@@ -1,17 +1,17 @@
 #---------------------------------------------------------------------------------
-# NXTree — Makefile basé sur le template libnx « application »
+# NXTree — Makefile based on the libnx "application" template
 #---------------------------------------------------------------------------------
 .SUFFIXES:
 
 ifeq ($(strip $(DEVKITPRO)),)
-$(error "DEVKITPRO n'est pas défini. Compilez depuis le terminal MSYS2 de devkitPro.")
+$(error "DEVKITPRO is not set. Build from the devkitPro MSYS2 terminal.")
 endif
 
 TOPDIR ?= $(CURDIR)
 include $(DEVKITPRO)/libnx/switch_rules
 
 #---------------------------------------------------------------------------------
-# Métadonnées de l'application (affichées dans l'Homebrew Menu)
+# Application metadata (shown in the Homebrew Menu)
 #---------------------------------------------------------------------------------
 APP_TITLE   := NXTree
 APP_AUTHOR  := Alexandre
@@ -24,7 +24,7 @@ DATA      := data
 INCLUDES  := source
 
 #---------------------------------------------------------------------------------
-# Options de compilation
+# Build options
 #---------------------------------------------------------------------------------
 PKGCONF := $(DEVKITPRO)/portlibs/switch/bin/aarch64-none-elf-pkg-config
 
@@ -77,7 +77,7 @@ export INCLUDE  := $(foreach dir,$(INCLUDES),-I$(CURDIR)/$(dir)) \
 
 export LIBPATHS := $(foreach dir,$(LIBDIRS),-L$(dir)/lib)
 
-# Icône : icon.jpg si présent, sinon l'icône par défaut de libnx
+# Icon: icon.jpg if present, otherwise the default libnx icon
 ifneq (,$(wildcard $(TOPDIR)/icon.jpg))
 	export APP_ICON := $(TOPDIR)/icon.jpg
 else

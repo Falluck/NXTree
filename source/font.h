@@ -1,5 +1,5 @@
-// font.h — Chargement de la police système de la Switch (service pl)
-// et rendu de texte avec cache de textures.
+// font.h — Loads the Switch system font (pl service)
+// and renders text with a texture cache.
 #pragma once
 
 #include <SDL2/SDL.h>
@@ -12,25 +12,25 @@
 
 class Font {
 public:
-    // Initialise le service pl et récupère la police partagée.
-    // Retourne le code Result en cas d'échec (0 = succès).
+    // Initializes the pl service and retrieves the shared font.
+    // Returns the Result code on failure (0 = success).
     Result init(SDL_Renderer* renderer);
     void exit();
 
-    // Dessine un texte UTF-8. align : 0 = gauche, 1 = centré, 2 = droite (x = bord de référence).
-    // maxW > 0 : le texte est tronqué avec « … » s'il dépasse cette largeur.
-    // Retourne la largeur effectivement dessinée.
+    // Draws UTF-8 text. align: 0 = left, 1 = centered, 2 = right (x = reference edge).
+    // maxW > 0: the text is truncated with "…" if it exceeds this width.
+    // Returns the width actually drawn.
     int draw(const std::string& text, int x, int y, int size, SDL_Color color,
              int align = 0, int maxW = 0);
 
-    // Mesure la largeur d'un texte en pixels.
+    // Measures the width of a text in pixels.
     int width(const std::string& text, int size);
-    // Vrai si la police contient le caractère (ex. 0x0416 « Ж » pour le cyrillique).
+    // True if the font contains the character (e.g. 0x0416 "Ж" for Cyrillic).
     bool hasGlyph(uint16_t codepoint);
-    // Hauteur de ligne pour une taille donnée.
+    // Line height for a given size.
     int lineHeight(int size);
 
-    // Vide le cache de textures (à appeler si la mémoire devient critique).
+    // Clears the texture cache (call it if memory becomes critical).
     void clearCache();
 
 private:
@@ -48,10 +48,10 @@ private:
     SDL_Renderer* m_renderer = nullptr;
     PlFontData m_fontData{};
     bool m_plOk = false;
-    std::unordered_map<int, TTF_Font*> m_fonts;          // une instance TTF par taille
-    std::unordered_map<std::string, CachedText> m_cache; // textes déjà rendus
-    std::list<std::string> m_lru;                        // ordre d'utilisation (front = récent)
-    std::unordered_map<std::string, std::string> m_ellipsized; // textes tronqués déjà calculés
+    std::unordered_map<int, TTF_Font*> m_fonts;          // one TTF instance per size
+    std::unordered_map<std::string, CachedText> m_cache; // already rendered texts
+    std::list<std::string> m_lru;                        // usage order (front = recent)
+    std::unordered_map<std::string, std::string> m_ellipsized; // already computed truncated texts
     static constexpr size_t kMaxCache = 600;
 };
 

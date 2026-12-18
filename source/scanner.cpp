@@ -1,5 +1,5 @@
-// scanner.cpp — Parcours itératif de la SD avec fsFsOpenDirectory / fsDirRead.
-// Lecture seule : aucun fichier n'est créé, modifié ni supprimé.
+// scanner.cpp — Iterative traversal of the SD card with fsFsOpenDirectory / fsDirRead.
+// Read-only: no file is created, modified or deleted.
 #include "scanner.h"
 
 #include "i18n.h"
@@ -8,14 +8,14 @@
 #include <cstring>
 #include <vector>
 
-static constexpr size_t kEntriesPerRead = 256;      // entrées lues par appel à fsDirRead
-static constexpr size_t kThreadStack = 128 * 1024;  // pile du thread de scan
-static constexpr int kThreadPrio = 0x2C;            // même priorité que le thread principal
-// Mémoire laissée libre pour l'interface (treemap, icônes, textures) : en dessous, le scan s'arrête
+static constexpr size_t kEntriesPerRead = 256;      // entries read per fsDirRead call
+static constexpr size_t kThreadStack = 128 * 1024;  // scan thread stack
+static constexpr int kThreadPrio = 0x2C;            // same priority as the main thread
+// Memory kept free for the UI (treemap, icons, textures): below it, the scan stops
 static constexpr size_t kMemReserve = 48 * 1024 * 1024;
 
 Result Scanner::start(Tree* tree) {
-    join(); // s'assure qu'aucun scan précédent ne tourne encore
+    join(); // makes sure no previous scan is still running
 
     m_tree = tree;
     m_tree->clear();
@@ -96,22 +96,22 @@ void Scanner::run() {
     if (R_SUCCEEDED(fsFsGetTotalSpace(&fs, "/", &total))) tree.totalSpace = (uint64_t)total;
     if (R_SUCCEEDED(fsFsGetFreeSpace(&fs, "/", &freeSp))) tree.freeSpace = (uint64_t)freeSp;
 
-    // Tampon d'entrées sur le tas (256 × 784 o ≈ 200 Kio : trop gros pour la pile)
+    // Entry buffer on the heap (256 × 784 B ≈ 200 KiB: too big for the stack)
     std::vector<FsDirectoryEntry> entries(kEntriesPerRead);
 
-    // Pile explicite : (index du dossier, chemin complet)
+    // Explicit stack: (folder index, full path)
     struct Pending { uint32_t idx; std::string path; };
     std::vector<Pending> stack;
 
-    tree.addNode("", 0, kNoNode, true, 0); // racine « / »
+    tree.addNode("", 0, kNoNode, true, 0); // root "/"
     stack.push_back({0, "/"});
 
     const size_t heapLimit = heapTotal() > kMemReserve ? heapTotal() - kMemReserve : 0;
     uint32_t dirsSinceCheck = 0;
 
     while (!stack.empty() && !m_cancel) {
-        // Garde-fou mémoire (vérifié tous les 64 dossiers) : en mode applet notamment, le tas
-        // est limité. Les dossiers non lus restent vides : l'arbre partiel reste cohérent.
+        // Memory safeguard (checked every 64 folders): in applet mode especially, the heap
+        // is limited. Unread folders stay empty: the partial tree remains consistent.
         if (++dirsSinceCheck >= 64) {
             dirsSinceCheck = 0;
             if (heapUsed() > heapLimit) {
@@ -127,13 +127,13 @@ void Scanner::run() {
         FsDir dir;
         rc = fsFsOpenDirectory(&fs, cur.path.c_str(), FsDirOpenMode_ReadDirs | FsDirOpenMode_ReadFiles, &dir);
         if (R_FAILED(rc)) {
-            // Dossier illisible : on le marque et on continue
+            // Unreadable folder: mark it and carry on
             tree.nodes[cur.idx].error = 1;
             m_errors++;
             continue;
         }
 
-        // Tous les enfants de ce dossier sont ajoutés à la suite : bloc contigu
+        // All children of this folder are appended in a row: contiguous block
         uint32_t first = (uint32_t)tree.nodes.size();
         uint32_t childCount = 0;
         size_t subdirStart = stack.size();
@@ -164,7 +164,7 @@ void Scanner::run() {
                     if (childPath.size() < FS_MAX_PATH - 1) {
                         stack.push_back({idx, std::move(childPath)});
                     } else {
-                        tree.nodes[idx].error = 1; // chemin trop long pour l'API fs
+                        tree.nodes[idx].error = 1; // path too long for the fs API
                         m_errors++;
                     }
                 } else {
@@ -179,7 +179,7 @@ void Scanner::run() {
         d.firstChild = childCount ? first : kNoNode;
         d.childCount = childCount;
 
-        // Inverse les sous-dossiers ajoutés pour les visiter dans l'ordre de lecture
+        // Reverses the added subfolders to visit them in reading order
         std::reverse(stack.begin() + subdirStart, stack.end());
     }
 

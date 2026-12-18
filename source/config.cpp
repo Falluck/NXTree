@@ -1,4 +1,4 @@
-// config.cpp — Lecture / écriture de NXTree.ini (format « clé=valeur », lignes « ; » ignorées)
+// config.cpp — Reads / writes NXTree.ini ("key=value" format, ";" lines ignored)
 #include "config.h"
 
 #include <cctype>
@@ -54,7 +54,7 @@ static bool load() {
             if (strcasecmp(value.c_str(), "en") == 0) g_config.language = LangSetting::En;
             else if (strcasecmp(value.c_str(), "fr") == 0) g_config.language = LangSetting::Fr;
             else if (strcasecmp(value.c_str(), "ru") == 0) g_config.language = LangSetting::Ru;
-            else g_config.language = LangSetting::Auto; // « auto » ou valeur inconnue
+            else g_config.language = LangSetting::Auto; // "auto" or unknown value
         }
     }
     fclose(f);
@@ -73,7 +73,7 @@ bool configSave() {
 }
 
 void configInit(int argc, char** argv) {
-    // argv[0] = chemin du .nro fourni par l'Homebrew Menu (ex. « sdmc:/switch/NXTree/NXTree.nro »)
+    // argv[0] = path of the .nro provided by the Homebrew Menu (e.g. "sdmc:/switch/NXTree/NXTree.nro")
     std::string dir = kDefaultDir;
     if (argc > 0 && argv && argv[0] && strncmp(argv[0], "sdmc:/", 6) == 0) {
         std::string nro = argv[0];
@@ -81,5 +81,5 @@ void configInit(int argc, char** argv) {
         if (slash != std::string::npos) dir = nro.substr(0, slash + 1);
     }
     g_path = dir + kFileName;
-    if (!load()) configSave(); // premier lancement : crée le fichier avec language=auto
+    if (!load()) configSave(); // first launch: creates the file with language=auto
 }

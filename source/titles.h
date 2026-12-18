@@ -1,4 +1,4 @@
-// titles.h — Jeux installés (services ns et ncm), chargés dans un thread séparé
+// titles.h — Installed games (ns and ncm services), loaded in a separate thread
 #pragma once
 
 #include <SDL2/SDL.h>
@@ -9,23 +9,23 @@
 #include <unordered_map>
 #include <vector>
 
-// Index de stockage dans les tableaux de tailles
+// Storage index in the size arrays
 enum StorageIdx { kNand = 0, kSd = 1 };
 
 struct GameInfo {
     u64 appId = 0;
     std::string name;
     std::string publisher;
-    // Tailles par stockage [kNand / kSd] : jeu de base, mise à jour, contenus additionnels (DLC)
+    // Sizes per storage [kNand / kSd]: base game, update, add-on content (DLC)
     uint64_t app[2] = {0, 0};
     uint64_t patch[2] = {0, 0};
     uint64_t addon[2] = {0, 0};
     uint64_t total(int s) const { return app[s] + patch[s] + addon[s]; }
     uint64_t total() const { return total(kNand) + total(kSd); }
 
-    std::vector<uint8_t> iconRGBA;  // icône décodée (kIconSize x kIconSize, RGBA)
-    SDL_Texture* iconTex = nullptr; // créée à la demande par le thread principal
-    SDL_Color color{};              // couleur du jeu dans les treemaps
+    std::vector<uint8_t> iconRGBA;  // decoded icon (kIconSize x kIconSize, RGBA)
+    SDL_Texture* iconTex = nullptr; // created on demand by the main thread
+    SDL_Color color{};              // color of the game in the treemaps
 };
 
 enum class TitlesState : int { Idle, Loading, Done, Error };
@@ -34,9 +34,9 @@ class Titles {
 public:
     static constexpr int kIconSize = 128;
 
-    // Initialise ns/ncm et lance le chargement en arrière-plan.
+    // Initializes ns/ncm and starts loading in the background.
     void start();
-    // Attend la fin du thread, libère les textures et ferme les services.
+    // Waits for the thread to finish, frees the textures and closes the services.
     void exit();
 
     TitlesState state() const { return (TitlesState)m_state.load(); }
@@ -45,17 +45,17 @@ public:
     Result lastResult() const { return m_lastResult; }
     const char* errorWhere() const { return m_errorWhere; }
 
-    // Disponible quand state() == Done : jeux triés par taille totale décroissante.
+    // Available when state() == Done: games sorted by decreasing total size.
     std::vector<GameInfo> games;
 
-    // Index du jeu propriétaire d'un fichier/dossier .nca de la SD, ou -1.
+    // Index of the game owning a .nca file/folder on the SD card, or -1.
     int gameForNca(const char* name) const;
 
-    // Après une suppression via ns : retire le jeu de la liste (archive = faux), ou remet ses
-    // tailles à zéro (archive = vrai, le jeu reste installé sous forme d'icône).
+    // After a deletion through ns: removes the game from the list (archive = false), or resets its
+    // sizes to zero (archive = true, the game stays installed as an icon).
     void onGameDeleted(int index, bool archive);
 
-    // Texture de l'icône (créée au premier appel). nullptr si pas d'icône.
+    // Icon texture (created on first call). nullptr if there is no icon.
     SDL_Texture* icon(SDL_Renderer* r, int index);
 
 private:
@@ -72,9 +72,9 @@ private:
     Result m_lastResult = 0;
     const char* m_errorWhere = "";
 
-    // Identifiant de contenu (32 caractères hexadécimaux) -> index du jeu
+    // Content identifier (32 hexadecimal characters) -> game index
     std::unordered_map<std::string, int> m_ncaToGame;
 };
 
-// Couleur stable et bien distincte pour un jeu (teinte dérivée de son identifiant).
+// Stable and clearly distinct color for a game (hue derived from its identifier).
 SDL_Color gameColor(u64 appId);

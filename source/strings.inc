@@ -1,13 +1,13 @@
-// strings.inc — Table des textes de l'interface : X(identifiant, anglais, français, russe)
-// Inclus par i18n.h (énumération) et i18n.cpp (table). Les « %s », « %d »… sont des
-// formats printf : ils doivent être identiques et dans le même ordre dans les trois langues.
+// strings.inc — UI text table: X(identifier, English, French, Russian)
+// Included by i18n.h (enumeration) and i18n.cpp (table). The "%s", "%d"… are
+// printf formats: they must be identical and in the same order in all three languages.
 
-// --- Onglets ---
+// --- Tabs ---
 X(TAB_TREE,        "Tree",                 "Arborescence",            "Дерево")
 X(TAB_EXT,         "Extensions",           "Extensions",              "Расширения")
 X(TAB_GAMES,       "Installed games",      "Jeux installés",          "Установленные игры")
 
-// --- Barre du haut ---
+// --- Top bar ---
 X(HDR_SPACE,       "sdmc:/  ·  Used %s  ·  Free %s  ·  Total %s",
                    "sdmc:/  ·  Utilisé %s  ·  Libre %s  ·  Total %s",
                    "sdmc:/  ·  Занято %s  ·  Свободно %s  ·  Всего %s")
@@ -19,7 +19,7 @@ X(HDR_SUMMARY,     "Scan %.1f s  ·  %s files  ·  %s folders  ·  %u error(s)  
                    "Scan %.1f s  ·  %s fichiers  ·  %s dossiers  ·  %u erreur(s)  ·  cluster %s",
                    "Скан %.1f с  ·  файлов: %s  ·  папок: %s  ·  ошибок: %u  ·  кластер %s")
 
-// --- Fenêtre « mode applet » ---
+// --- "Applet mode" window ---
 X(NOTICE_TITLE,    "Applet mode detected", "Mode applet détecté",     "Обнаружен режим апплета")
 X(NOTICE_L1,       "NXTree was launched from the Album: available memory is limited.",
                    "NXTree a été lancé depuis l'Album : la mémoire disponible est limitée.",
@@ -32,7 +32,7 @@ X(NOTICE_L3,       "Tip: launch NXTree by holding R while starting a game.",
                    "Совет: запускайте NXTree, удерживая R при запуске игры.")
 X(NOTICE_CONTINUE, "A: continue",          "A : continuer",           "A: продолжить")
 
-// --- Colonnes ---
+// --- Columns ---
 X(COL_NAME,        "Name",                 "Nom",                     "Имя")
 X(COL_PCT_PARENT,  "% parent",             "% parent",                "% род.")
 X(COL_SIZE,        "Size",                 "Taille",                  "Размер")
@@ -51,7 +51,7 @@ X(MAP_HIGHLIGHT,   "%s highlighted",       "%s en surbrillance",      "выде�
 X(MAP_ZOOM,        "Y zoom in",            "Y zoomer",                "Y приблизить")
 X(MAP_ZOOM_OUT,    "Y zoom in / out",      "Y zoomer / dézoomer",     "Y приблизить / отдалить")
 
-// --- Barre du bas ---
+// --- Bottom bar ---
 X(FOOT_FILES,      "%s files",             "%s fichiers",             "файлов: %s")
 X(FOOT_GAME,       "Game: %s",             "Jeu : %s",                "Игра: %s")
 X(FOOT_EXT,        "%s   —   %s  ·  %s files  ·  %s",
@@ -92,7 +92,7 @@ X(RESULT_CODE,     "Result code: 0x%08X (module %u, description %u)",
 X(EXT_CONTENTS,    "Nintendo contents",    "Contenus Nintendo",       "Контент Nintendo")
 X(EXT_NONE,        "(no extension)",       "(sans extension)",        "(без расширения)")
 
-// --- Jeux installés ---
+// --- Installed games ---
 X(GAMES_LOADING,   "Loading installed games… %d / %d",
                    "Chargement des jeux installés… %d / %d",
                    "Загрузка установленных игр… %d / %d")
@@ -108,7 +108,7 @@ X(GAME_BASE,       "Base game",            "Jeu de base",             "Осно�
 X(GAME_UPDATE,     "Update",               "Mise à jour",             "Обновление")
 X(GAME_DLC,        "Add-on content (DLC)", "Contenus additionnels (DLC)", "Дополнения (DLC)")
 
-// --- Menu (touche -) ---
+// --- Menu (- button) ---
 X(MENU_DEL_DIR,    "Delete folder…",       "Supprimer le dossier…",   "Удалить папку…")
 X(MENU_DEL_FILE,   "Delete file…",         "Supprimer le fichier…",   "Удалить файл…")
 X(MENU_DEL_GAME,   "Delete game \"%s\"…",  "Supprimer le jeu « %s »…", "Удалить игру «%s»…")
@@ -152,7 +152,7 @@ X(CONF_HINT,       "Left / Right choose   A confirm   B back",
                    "Gauche / Droite choisir   A valider   B retour",
                    "Влево / Вправо выбор   A подтвердить   B назад")
 
-// --- Suppression : progression et compte rendu ---
+// --- Deletion: progress and report ---
 X(PROG_DELETING,   "Deleting…",            "Suppression en cours…",   "Удаление…")
 X(PROG_ARCHIVING,  "Archiving…",           "Archivage en cours…",     "Архивирование…")
 X(DEL_FAIL,        "Deletion failed",      "Échec de la suppression", "Не удалось удалить")
@@ -190,7 +190,7 @@ X(PROT_SELF,       "NXTree cannot delete itself.", "NXTree ne peut pas se suppri
 X(PROT_BOOTFILE,   "File required to boot the CFW.", "Fichier indispensable au démarrage du CFW.",
                    "Файл, необходимый для запуска CFW.")
 
-// --- Erreurs fatales (console texte de libnx : ASCII uniquement, le russe utilise l'anglais) ---
+// --- Fatal errors (libnx text console: ASCII only, Russian uses English) ---
 X(FATAL_TITLE,     "NXTree - fatal error", "NXTree - erreur fatale",  "NXTree - fatal error")
 X(FATAL_PRESS,     "Press + to exit.",     "Appuyez sur + pour quitter.", "Press + to exit.")
 X(FATAL_SDL_INIT,  "SDL_Init failed.",     "Echec de SDL_Init.",      "SDL_Init failed.")

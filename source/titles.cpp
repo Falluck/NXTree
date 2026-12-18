@@ -1,5 +1,5 @@
-// titles.cpp — Liste des jeux installés, tailles par stockage, icônes, association .nca -> jeu.
-// Lecture seule : aucune donnée n'est modifiée.
+// titles.cpp — Installed games list, sizes per storage, icons, .nca -> game mapping.
+// Read-only: no data is modified.
 #include "titles.h"
 
 #include <turbojpeg.h>
@@ -11,22 +11,22 @@
 #include <cstring>
 #include <memory>
 
-// Disposition de NsApplicationOccupiedSize (opaque dans libnx, documentée sur switchbrew) :
-// 4 entrées de 0x20 octets, une par stockage.
+// Layout of NsApplicationOccupiedSize (opaque in libnx, documented on switchbrew):
+// 4 entries of 0x20 bytes, one per storage.
 struct OccupiedSizeEntity {
     u8 storageId;     // NcmStorageId
     u8 pad[7];
-    u64 appSize;      // jeu de base
-    u64 patchSize;    // mise à jour
-    u64 addOnSize;    // contenus additionnels
+    u64 appSize;      // base game
+    u64 patchSize;    // update
+    u64 addOnSize;    // add-on content
 };
-static_assert(sizeof(OccupiedSizeEntity) == 0x20, "OccupiedSizeEntity doit faire 0x20 octets");
-static_assert(sizeof(NsApplicationOccupiedSize) == 4 * sizeof(OccupiedSizeEntity), "taille inattendue");
+static_assert(sizeof(OccupiedSizeEntity) == 0x20, "OccupiedSizeEntity must be 0x20 bytes");
+static_assert(sizeof(NsApplicationOccupiedSize) == 4 * sizeof(OccupiedSizeEntity), "unexpected size");
 
 static constexpr size_t kThreadStack = 64 * 1024;
 
 // =====================================================================
-// Couleurs
+// Colors
 // =====================================================================
 static SDL_Color hsv(float h, float s, float v) {
     float c = v * s, x = c * (1 - std::fabs(std::fmod(h / 60.0f, 2.0f) - 1)), m = v - c;
@@ -37,19 +37,19 @@ static SDL_Color hsv(float h, float s, float v) {
 }
 
 SDL_Color gameColor(u64 appId) {
-    // Mélange des bits de l'identifiant (splitmix64) pour répartir les teintes
+    // Mixes the bits of the identifier (splitmix64) to spread the hues
     u64 z = appId + 0x9E3779B97F4A7C15ull;
     z = (z ^ (z >> 30)) * 0xBF58476D1CE4E5B9ull;
     z = (z ^ (z >> 27)) * 0x94D049BB133111EBull;
     z ^= z >> 31;
     float hue = (float)(z % 360);
-    float sat = 0.50f + (float)((z >> 16) % 30) / 100.0f;  // 0,50 à 0,79
-    float val = 0.75f + (float)((z >> 32) % 20) / 100.0f;  // 0,75 à 0,94
+    float sat = 0.50f + (float)((z >> 16) % 30) / 100.0f;  // 0.50 to 0.79
+    float val = 0.75f + (float)((z >> 32) % 20) / 100.0f;  // 0.75 to 0.94
     return hsv(hue, sat, val);
 }
 
 // =====================================================================
-// Thread de chargement
+// Loading thread
 // =====================================================================
 void Titles::start() {
     m_state = (int)TitlesState::Loading;
@@ -61,7 +61,7 @@ void Titles::start() {
         return;
     }
     m_nsOk = true;
-    m_ncmOk = R_SUCCEEDED(ncmInitialize()); // facultatif : sert seulement aux couleurs par jeu
+    m_ncmOk = R_SUCCEEDED(ncmInitialize()); // optional: only used for per-game colors
 
     rc = threadCreate(&m_thread, threadEntry, this, nullptr, kThreadStack, 0x2C, -2);
     if (R_SUCCEEDED(rc)) rc = threadStart(&m_thread);
@@ -102,7 +102,7 @@ void Titles::run() {
 }
 
 void Titles::loadGames() {
-    // 1) Liste des applications installées
+    // 1) List of installed applications
     std::vector<NsApplicationRecord> records;
     {
         NsApplicationRecord buf[64];
@@ -121,7 +121,7 @@ void Titles::loadGames() {
     }
     m_total = (int)records.size();
 
-    // Tampon de données de contrôle (NACP + icône JPEG, ~0x24000 octets) : sur le tas
+    // Control data buffer (NACP + JPEG icon, ~0x24000 bytes): on the heap
     std::unique_ptr<NsApplicationControlData> ctrl(new NsApplicationControlData);
     tjhandle tj = tjInitDecompress();
 
@@ -132,7 +132,7 @@ void Titles::loadGames() {
         g.appId = rec.application_id;
         g.color = gameColor(g.appId);
 
-        // 2) Taille occupée par stockage
+        // 2) Occupied size per storage
         NsApplicationOccupiedSize occ{};
         if (R_SUCCEEDED(nsCalculateApplicationOccupiedSize(g.appId, &occ))) {
             OccupiedSizeEntity ent[4];
@@ -147,7 +147,7 @@ void Titles::loadGames() {
             }
         }
 
-        // 3) Nom, éditeur et icône
+        // 3) Name, publisher and icon
         u64 actual = 0;
         Result rc = nsGetApplicationControlData(NsApplicationControlSource_Storage, g.appId, ctrl.get(),
                                                 sizeof(NsApplicationControlData), &actual);
@@ -159,7 +159,7 @@ void Titles::loadGames() {
             }
             size_t jpegSize = actual - sizeof(NacpStruct);
             if (tj && jpegSize > 0) {
-                // Décodage directement à la taille voulue (256 -> 128 : facteur 1/2 géré par turbojpeg)
+                // Decodes straight to the target size (256 -> 128: 1/2 scaling handled by turbojpeg)
                 g.iconRGBA.resize((size_t)kIconSize * kIconSize * 4);
                 if (tjDecompress2(tj, ctrl->icon, (unsigned long)jpegSize, g.iconRGBA.data(), kIconSize, 0,
                                   kIconSize, TJPF_RGBA, TJFLAG_FASTDCT) != 0) {
@@ -186,7 +186,7 @@ void Titles::loadGames() {
     games = std::move(list);
 }
 
-// Base ncm de la SD : quels contenus (.nca) appartiennent à quel jeu
+// SD ncm database: which contents (.nca) belong to which game
 void Titles::loadNcaMap() {
     NcmContentMetaDatabase db;
     if (R_FAILED(ncmOpenContentMetaDatabase(&db, NcmStorageId_SdCard))) return;
@@ -197,21 +197,21 @@ void Titles::loadNcaMap() {
     std::vector<NcmContentMetaKey> keys(256);
     std::vector<NcmContentInfo> infos(64);
     s32 total = 0, written = 0;
-    // Liste toutes les clés (jeux, mises à jour, DLC) installées sur la SD
+    // Lists all keys (games, updates, DLC) installed on the SD card
     while (true) {
         Result rc = ncmContentMetaDatabaseList(&db, &total, &written, keys.data(), (s32)keys.size(),
                                                NcmContentMetaType_Unknown, 0, 0, UINT64_MAX,
                                                NcmContentInstallType_Full);
         if (R_FAILED(rc)) { written = 0; break; }
         if (total <= (s32)keys.size()) break;
-        keys.resize(total); // tampon trop petit : on recommence avec la bonne taille
+        keys.resize(total); // buffer too small: start again with the right size
     }
 
     static const char hex[] = "0123456789abcdef";
     for (s32 k = 0; k < written; k++) {
         const NcmContentMetaKey& key = keys[k];
-        // Identifiant de l'application de base :
-        //  - mise à jour : appId + 0x800 ; - DLC : appId + 0x1000 + n
+        // Identifier of the base application:
+        //  - update: appId + 0x800; - DLC: appId + 0x1000 + n
         u64 appId = key.id;
         if (key.type == NcmContentMetaType_Patch) appId = key.id & ~0xFFFull;
         else if (key.type == NcmContentMetaType_AddOnContent) appId = (key.id & ~0xFFFull) - 0x1000;
@@ -234,7 +234,7 @@ void Titles::loadNcaMap() {
             }
             start += got;
         } while (got == (s32)infos.size());
-        // Le contenu « meta » (.cnmt.nca) n'est pas listé par ListContentInfo : sans incidence visible.
+        // The "meta" content (.cnmt.nca) is not listed by ListContentInfo: no visible impact.
     }
     ncmContentMetaDatabaseClose(&db);
 }
@@ -254,7 +254,7 @@ int Titles::gameForNca(const char* name) const {
 
 void Titles::onGameDeleted(int index, bool archive) {
     if (index < 0 || index >= (int)games.size()) return;
-    // Ses contenus n'existent plus : ils ne doivent plus être associés au jeu
+    // Its contents no longer exist: they must no longer be associated with the game
     for (auto it = m_ncaToGame.begin(); it != m_ncaToGame.end();) {
         if (it->second == index) it = m_ncaToGame.erase(it);
         else ++it;
@@ -262,7 +262,7 @@ void Titles::onGameDeleted(int index, bool archive) {
     if (archive) {
         GameInfo& g = games[index];
         for (int s = 0; s < 2; s++) g.app[s] = g.patch[s] = g.addon[s] = 0;
-        // Le jeu archivé passe en fin de liste (taille nulle) : on remet l'ordre à jour
+        // The archived game moves to the end of the list (zero size): restore the order
         std::vector<int> order(games.size());
         for (size_t i = 0; i < order.size(); i++) order[i] = (int)i;
         std::stable_sort(order.begin(), order.end(),

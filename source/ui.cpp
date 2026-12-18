@@ -1,4 +1,4 @@
-// ui.cpp — Rendu de l'interface et navigation dans l'arborescence
+// ui.cpp — UI rendering and tree navigation
 #include "ui.h"
 
 #include <cstdio>
@@ -9,22 +9,22 @@
 #include "font.h"
 #include "i18n.h"
 
-// --- Disposition générale (1280x720) ---
+// --- General layout (1280x720) ---
 static constexpr int kHeaderH = 64;
 static constexpr int kFooterH = 40;
-static constexpr int kLeftW = 600;                       // panneau arborescence (≈47 %)
-static constexpr int kRightX = kLeftW + 4;               // panneau de droite
+static constexpr int kLeftW = 600;                       // tree panel (≈47 %)
+static constexpr int kRightX = kLeftW + 4;               // right panel
 static constexpr int kColHeaderH = 26;
 static constexpr int kRowsY = kHeaderH + kColHeaderH + 2;
 static constexpr int kRowH = 24;
 static constexpr int kRowFont = 15;
 static constexpr int kIndent = 14;
 
-// Treemap : sous la ligne d'en-tête du panneau de droite
+// Treemap: below the header row of the right panel
 static constexpr int kMapY = kHeaderH + kColHeaderH;
 static constexpr SDL_Rect kMapArea{kRightX, kMapY, kScreenW - kRightX, kScreenH - kFooterH - kMapY};
 
-// Colonnes du panneau gauche (bord droit pour les colonnes alignées à droite)
+// Left panel columns (right edge for right-aligned columns)
 static constexpr int kColName = 8;
 static constexpr int kColNameEnd = 238;
 static constexpr int kColBar = 244;
@@ -35,7 +35,7 @@ static constexpr int kColAllocR = 492;
 static constexpr int kColFilesR = 546;
 static constexpr int kColDirsR = 588;
 
-// Colonnes de l'onglet Extensions
+// Extensions tab columns
 static constexpr int kExtSwatch = 10;
 static constexpr int kExtLabel = 32;
 static constexpr int kExtLabelEnd = 196;
@@ -46,7 +46,7 @@ static constexpr int kExtSizeR = 420;
 static constexpr int kExtAllocR = 500;
 static constexpr int kExtFilesR = 588;
 
-// Onglet Jeux installés
+// Installed games tab
 static constexpr int kGameRowH = 52;
 static constexpr int kGameIcon = 44;
 static constexpr int kGameName = 62;
@@ -55,22 +55,22 @@ static constexpr int kGameSdR = 504;
 static constexpr int kGameTotalR = 588;
 static constexpr SDL_Rect kGamesMap{kRightX + 4, 430, kScreenW - kRightX - 8, kScreenH - kFooterH - 430 - 4};
 
-// Tailles de cluster proposées avec la touche - (l'API fs ne donne pas la valeur réelle)
+// Cluster sizes offered with the - button (the fs API does not report the real value)
 static const uint32_t kClusterSizes[] = {4096, 32768, 65536, 131072, 262144};
 
 static const Str kTabNames[] = {Str::TAB_TREE, Str::TAB_EXT, Str::TAB_GAMES};
 
-// Touches de navigation soumises à la répétition automatique
+// Navigation buttons subject to auto-repeat
 static constexpr u64 kNavUp = HidNpadButton_Up | HidNpadButton_StickLUp;
 static constexpr u64 kNavDown = HidNpadButton_Down | HidNpadButton_StickLDown;
 static constexpr u64 kNavLeft = HidNpadButton_Left | HidNpadButton_StickLLeft;
 static constexpr u64 kNavRight = HidNpadButton_Right | HidNpadButton_StickLRight;
 static constexpr u64 kRepeatMask = kNavUp | kNavDown | HidNpadButton_ZL | HidNpadButton_ZR;
 
-// Pourcentage avec virgule décimale (« 45,3 % »)
+// Percentage with the language's decimal separator ("45.3%" / "45,3 %")
 static std::string formatPct(double pct) {
     char buf[24];
-    // Anglais : « 45.3% » ; français et russe : « 45,3 % »
+    // English: "45.3%"; French and Russian: "45,3 %"
     snprintf(buf, sizeof(buf), i18nLang() == Lang::En ? "%.1f%%" : "%.1f %%", pct);
     const char sep = decimalSeparator();
     for (char* c = buf; *c; c++) if (*c == '.') *c = sep;
@@ -78,7 +78,7 @@ static std::string formatPct(double pct) {
 }
 
 // =====================================================================
-// Répétition des touches
+// Button repeat
 // =====================================================================
 u64 KeyRepeat::update(u64 down, u64 held, u64 mask) {
     u64 d = down & mask;
@@ -89,7 +89,7 @@ u64 KeyRepeat::update(u64 down, u64 held, u64 mask) {
     }
     if (m_key && (held & m_key)) {
         m_frames++;
-        // 18 images (~300 ms) avant la première répétition, puis toutes les 3 images
+        // 18 frames (~300 ms) before the first repeat, then every 3 frames
         if (m_frames >= 18 && (m_frames - 18) % 3 == 0) return held & m_key;
         return 0;
     }
@@ -98,7 +98,7 @@ u64 KeyRepeat::update(u64 down, u64 held, u64 mask) {
 }
 
 // =====================================================================
-// Arborescence : construction des lignes visibles et sélection
+// Tree: building the visible rows and selection
 // =====================================================================
 void UI::init(SDL_Renderer* r, bool appletMode) {
     m_r = r;
@@ -110,13 +110,13 @@ void UI::init(SDL_Renderer* r, bool appletMode) {
 }
 
 void UI::exit() {
-    m_deleter.join(); // ne jamais quitter au milieu d'une suppression
+    m_deleter.join(); // never exit in the middle of a deletion
     m_map.destroy();
 }
 
 void UI::onScanDone(Tree& tree) {
     m_expanded.assign(tree.nodes.size(), 0);
-    if (!tree.empty()) m_expanded[0] = 1; // racine dépliée par défaut
+    if (!tree.empty()) m_expanded[0] = 1; // root expanded by default
     m_sel = 0;
     m_scroll = 0;
     m_cursorVisible = false;
@@ -133,7 +133,7 @@ void UI::rebuildRows(Tree& tree) {
     m_rows.clear();
     if (tree.empty()) return;
 
-    // Parcours en profondeur itératif des dossiers dépliés
+    // Iterative depth-first walk of the expanded folders
     std::vector<Row> stack;
     stack.push_back({0, 0});
     while (!stack.empty()) {
@@ -142,15 +142,15 @@ void UI::rebuildRows(Tree& tree) {
         m_rows.push_back(r);
         const Node& n = tree.nodes[r.node];
         if (n.isDir && n.childCount && m_expanded[r.node]) {
-            // Enfants encore présents (hors suppressions), du plus gros au plus petit ;
-            // empilés à l'envers pour conserver cet ordre
+            // Remaining children (excluding deletions), largest to smallest;
+            // pushed in reverse to keep that order
             tree.liveChildren(r.node, m_tmpChildren);
             for (size_t i = m_tmpChildren.size(); i > 0; i--)
                 stack.push_back({m_tmpChildren[i - 1], (uint16_t)(r.depth + 1)});
         }
     }
 
-    // Conserve la sélection sur le même nœud si possible
+    // Keeps the selection on the same node if possible
     m_sel = 0;
     for (size_t i = 0; i < m_rows.size(); i++)
         if (m_rows[i].node == keep) { m_sel = (int)i; break; }
@@ -158,7 +158,7 @@ void UI::rebuildRows(Tree& tree) {
 }
 
 void UI::selectNode(Tree& tree, uint32_t node) {
-    // Déplie les ancêtres pour que le nœud soit visible
+    // Expands the ancestors so that the node is visible
     for (uint32_t p = tree.nodes[node].parent; p != kNoNode; p = tree.nodes[p].parent) m_expanded[p] = 1;
     rebuildRows(tree);
     for (size_t i = 0; i < m_rows.size(); i++)
@@ -192,7 +192,7 @@ void UI::handleInput(Tree& tree, u64 down, u64 held, HidAnalogStickState stickR,
                      const HidTouchScreenState& touch) {
     if (m_rows.empty()) return;
 
-    // Fenêtre modale ouverte : elle reçoit toutes les entrées
+    // Modal window open: it receives all the input
     if (m_modal != Modal::None) {
         handleModal(tree, down, held);
         return;
@@ -201,7 +201,7 @@ void UI::handleInput(Tree& tree, u64 down, u64 held, HidAnalogStickState stickR,
     if (down & HidNpadButton_L) switchTab(tree, -1);
     if (down & HidNpadButton_R) switchTab(tree, +1);
 
-    // Touche - : menu contextuel de l'élément sélectionné
+    // - button: context menu of the selected item
     if (down & HidNpadButton_Minus) {
         openMenu(tree);
         return;
@@ -228,7 +228,7 @@ void UI::handleInput(Tree& tree, u64 down, u64 held, HidAnalogStickState stickR,
     }
 }
 
-// Change d'onglet (L / R), avec bouclage
+// Switches tab (L / R), wrapping around
 void UI::switchTab(Tree& tree, int delta) {
     const int n = (int)Tab::Count;
     m_tab = (Tab)(((int)m_tab + delta + n) % n);
@@ -236,7 +236,7 @@ void UI::switchTab(Tree& tree, int delta) {
     updateHighlight(tree);
 }
 
-// La surbrillance par extension n'est active que dans l'onglet Extensions
+// The per-extension highlight is only active in the Extensions tab
 void UI::updateHighlight(Tree& tree) {
     bool on = m_tab == Tab::Extensions && !m_exts.empty();
     m_map.setHighlight(tree, on ? m_exts[m_extSel].key : std::string(), on);
@@ -257,12 +257,12 @@ void UI::onTitlesReady(Tree& tree, bool scanDone) {
     m_gameSel = 0;
     m_gameScroll = 0;
     layoutGamesMap();
-    // La treemap a pu être dessinée avant que les jeux soient connus : on la recolore
+    // The treemap may have been drawn before the games were known: recolor it
     if (scanDone && !tree.empty()) m_map.setRoot(tree, m_map.root());
 }
 
-// Jeu propriétaire d'un nœud .nca, ou -1. includeChunks : accepte aussi les morceaux « 00 »…
-// d'un dossier .nca (FAT32).
+// Game owning a .nca node, or -1. includeChunks: also accepts the "00"… chunks
+// of a .nca folder (FAT32).
 int UI::ncaGame(const Tree& tree, uint32_t node, bool includeChunks) const {
     if (!m_titles || m_titles->state() != TitlesState::Done) return -1;
     const Node& n = tree.nodes[node];
@@ -302,7 +302,7 @@ void UI::handleGamesInput(u64 down, u64 held, const HidTouchScreenState& touch) 
     if (nav & HidNpadButton_ZL) selectGame(m_gameSel - page);
     if (nav & HidNpadButton_ZR) selectGame(m_gameSel + page);
 
-    // Tactile : ligne de la liste ou rectangle de la mini-treemap
+    // Touch: list row or mini-treemap rectangle
     if (touch.count == 0) {
         m_touching = false;
         return;
@@ -346,13 +346,13 @@ void UI::handleBrowserInput(Tree& tree, u64 down, u64 held) {
     bool expandable = n.isDir && n.childCount > 0;
 
     if (down & HidNpadButton_A) {
-        // Déplier / replier
+        // Expand / collapse
         if (expandable) {
             m_expanded[sel] = !m_expanded[sel];
             rebuildRows(tree);
         }
     } else if (down & kNavRight) {
-        // Déplie, ou descend sur le premier enfant si déjà déplié
+        // Expands, or moves down to the first child if already expanded
         if (expandable) {
             if (!m_expanded[sel]) {
                 m_expanded[sel] = 1;
@@ -362,7 +362,7 @@ void UI::handleBrowserInput(Tree& tree, u64 down, u64 held) {
             }
         }
     } else if (down & kNavLeft) {
-        // Replie, ou remonte au parent si déjà replié
+        // Collapses, or moves up to the parent if already collapsed
         if (expandable && m_expanded[sel]) {
             m_expanded[sel] = 0;
             rebuildRows(tree);
@@ -370,7 +370,7 @@ void UI::handleBrowserInput(Tree& tree, u64 down, u64 held) {
             selectNode(tree, n.parent);
         }
     } else if (down & HidNpadButton_B) {
-        // Remonte au parent et le replie
+        // Moves up to the parent and collapses it
         if (n.parent != kNoNode) {
             uint32_t p = n.parent;
             m_expanded[p] = 0;
@@ -380,7 +380,7 @@ void UI::handleBrowserInput(Tree& tree, u64 down, u64 held) {
 }
 
 // =====================================================================
-// Menu contextuel (touche -) et suppression
+// Context menu (- button) and deletion
 // =====================================================================
 void UI::openMenu(Tree& tree) {
     m_menu.clear();
@@ -395,7 +395,7 @@ void UI::openMenu(Tree& tree) {
         m_protectReason = deleteProtectionReason(path, n.isDir);
         m_menu.push_back({tr(n.isDir ? Str::MENU_DEL_DIR : Str::MENU_DEL_FILE), MenuAction::Delete,
                           m_protectReason == nullptr});
-        // Contenu d'un jeu identifié : suppression du jeu entier via le système
+        // Content of an identified game: deletion of the whole game through the system
         int game = ncaGame(tree, m_menuNode, true);
         if (game >= 0) addGameMenuItems(game);
         if (n.isDir) m_menu.push_back({tr(Str::MENU_ZOOM), MenuAction::Zoom, true});
@@ -407,7 +407,7 @@ void UI::openMenu(Tree& tree) {
     m_menu.push_back({languageLabel(), MenuAction::Language, true});
     m_menu.push_back({tr(Str::MENU_CLOSE), MenuAction::Close, true});
 
-    // Sélection initiale sur la première entrée disponible
+    // Initial selection on the first available entry
     while (m_menuSel < (int)m_menu.size() - 1 && !m_menu[m_menuSel].enabled) m_menuSel++;
     m_modal = Modal::Menu;
 }
@@ -422,7 +422,7 @@ void UI::addGameMenuItems(int game) {
 
 void applyLanguageSetting() {
     Lang lang = resolveLanguage(config().language);
-    // Sans glyphes cyrilliques dans la police système, le russe serait illisible
+    // Without Cyrillic glyphs in the system font, Russian would be unreadable
     if (lang == Lang::Ru && !g_font.hasGlyph(0x0416)) lang = Lang::En;
     i18nSetLang(lang);
 }
@@ -433,19 +433,19 @@ std::string UI::languageLabel() const {
     return trf(Str::MENU_LANGUAGE, name.c_str());
 }
 
-// Réglage suivant (Automatique → English → Français → Русский), enregistré dans NXTree.ini
+// Next setting (Automatic → English → Français → Русский), saved to NXTree.ini
 void UI::cycleLanguage(Tree& tree) {
     const int n = (int)LangSetting::Count;
     config().language = (LangSetting)(((int)config().language + 1) % n);
     configSave();
     applyLanguageSetting();
 
-    // Textes calculés à l'avance : libellés des extensions et du menu
+    // Precomputed texts: extension and menu labels
     std::string key = m_exts.empty() ? std::string() : m_exts[m_extSel].key;
     m_exts = computeExtensions(tree);
     for (size_t k = 0; k < m_exts.size(); k++)
         if (m_exts[k].key == key) { m_extSel = (int)k; break; }
-    openMenu(tree); // reconstruit les entrées dans la nouvelle langue
+    openMenu(tree); // rebuilds the entries in the new language
     for (size_t i = 0; i < m_menu.size(); i++)
         if (m_menu[i].action == MenuAction::Language) m_menuSel = (int)i;
 }
@@ -467,7 +467,7 @@ void UI::runMenuAction(Tree& tree, MenuAction action) {
         case MenuAction::DeleteGame:
         case MenuAction::ArchiveGame:
             m_pending = action;
-            m_confirmDelete = false; // « Annuler » sélectionné par défaut
+            m_confirmDelete = false; // "Cancel" selected by default
             m_modal = Modal::Confirm;
             break;
         case MenuAction::Zoom:
@@ -476,7 +476,7 @@ void UI::runMenuAction(Tree& tree, MenuAction action) {
             break;
         case MenuAction::Cluster:
             cycleCluster(tree);
-            // le menu reste ouvert pour enchaîner les changements
+            // the menu stays open to chain changes
             m_menu[m_menuSel].label = trf(Str::MENU_CLUSTER, formatSize(tree.clusterSize).c_str());
             break;
         case MenuAction::Language:
@@ -521,7 +521,7 @@ void UI::handleModal(Tree& tree, u64 down, u64 held) {
             }
             break;
         case Modal::Deleting:
-            // Attend la fin du thread : aucune entrée n'est acceptée pendant la suppression
+            // Waits for the thread to finish: no input is accepted during the deletion
             if (m_deleter.state() == DeleteState::Done || m_deleter.state() == DeleteState::Error) {
                 if (m_pending == MenuAction::Delete) applyDeletion(tree);
                 else applyGameDeletion(tree);
@@ -536,7 +536,7 @@ void UI::handleModal(Tree& tree, u64 down, u64 held) {
     }
 }
 
-// Met à jour l'arbre, les vues et l'espace libre après la suppression
+// Updates the tree, the views and the free space after the deletion
 void UI::applyDeletion(Tree& tree) {
     const Node& n = tree.nodes[m_menuNode];
     const std::string name = n.name;
@@ -557,11 +557,11 @@ void UI::applyDeletion(Tree& tree) {
     tree.removeNode(m_menuNode);
     if (m_deleter.freeSpace()) tree.freeSpace = m_deleter.freeSpace();
 
-    // Si la treemap était zoomée dans l'élément supprimé, on remonte au premier ancêtre restant
+    // If the treemap was zoomed into the deleted item, go up to the first remaining ancestor
     uint32_t zr = m_map.root();
     while (zr != 0 && tree.nodes[zr].deleted) zr = tree.nodes[zr].parent;
 
-    selectNode(tree, parent); // reconstruit aussi les lignes (l'élément disparaît)
+    selectNode(tree, parent); // also rebuilds the rows (the item disappears)
     m_exts = computeExtensions(tree);
     if (m_extSel >= (int)m_exts.size()) m_extSel = m_exts.empty() ? 0 : (int)m_exts.size() - 1;
     m_map.setRoot(tree, zr);
@@ -573,8 +573,8 @@ void UI::applyDeletion(Tree& tree) {
     m_deleter.reset();
 }
 
-// Après la suppression d'un jeu par le système : met à jour l'arbre (seulement les .nca qui ont
-// réellement disparu de la SD), la liste des jeux et les vues.
+// After the system deleted a game: updates the tree (only the .nca files that actually
+// disappeared from the SD card), the games list and the views.
 void UI::applyGameDeletion(Tree& tree) {
     const bool archive = m_pending == MenuAction::ArchiveGame;
     const GameInfo& g = m_titles->games[m_menuGame];
@@ -592,8 +592,8 @@ void UI::applyGameDeletion(Tree& tree) {
         return;
     }
 
-    // Contenus du jeu présents dans l'arbre : on vérifie qu'ils ont bien disparu de la SD
-    // (le même jeu peut exister dans le Nintendo/Contents de l'autre système, sysNAND/emuMMC).
+    // Game contents present in the tree: check that they actually disappeared from the SD card
+    // (the same game may exist in the Nintendo/Contents of the other system, sysNAND/emuMMC).
     if (!tree.empty()) {
         FsFileSystem fs;
         if (R_SUCCEEDED(fsOpenSdCardFileSystem(&fs))) {
@@ -609,7 +609,7 @@ void UI::applyGameDeletion(Tree& tree) {
     }
     if (m_deleter.freeSpace()) tree.freeSpace = m_deleter.freeSpace();
 
-    // Liste des jeux et vues
+    // Games list and views
     m_titles->onGameDeleted(m_menuGame, archive);
     if (m_gameSel >= (int)m_titles->games.size()) m_gameSel = m_titles->games.empty() ? 0 : (int)m_titles->games.size() - 1;
     selectGame(m_gameSel);
@@ -633,7 +633,7 @@ void UI::applyGameDeletion(Tree& tree) {
     m_menuGame = -1;
 }
 
-// Cadre centré sur fond assombri ; retourne sa position
+// Centered frame on a darkened background; returns its position
 void UI::drawBox(int w, int h, SDL_Color border, int& x, int& y) {
     fill(0, 0, kScreenW, kScreenH, {0, 0, 0, 160});
     x = (kScreenW - w) / 2;
@@ -662,7 +662,7 @@ void UI::drawModal(Tree& tree) {
             SDL_Color c = !it.enabled ? colors::dim : (danger ? colors::error : colors::text);
             g_font.draw(it.label, x + 30, iy + 7, 19, c, 0, w - 60);
             iy += rowH;
-            // Raison de la protection juste sous l'entrée « Supprimer » désactivée
+            // Protection reason right below the disabled "Delete" entry
             if (it.action == MenuAction::Delete && !it.enabled && m_protectReason) {
                 g_font.draw(trf(Str::MENU_PROTECTED, m_protectReason), x + 30, iy - 6, 15, colors::warning, 0,
                             w - 60);
@@ -698,7 +698,7 @@ void UI::drawModal(Tree& tree) {
                         cx, y + 146, 16, colors::warning, 1, w - 40);
         }
 
-        // Boutons : Annuler (par défaut) / Supprimer
+        // Buttons: Cancel (default) / Delete
         const int bw = 220, bh = 46, by = y + h - 90;
         const int bx1 = cx - bw - 20, bx2 = cx + 20;
         fill(bx1, by, bw, bh, !m_confirmDelete ? colors::select : colors::track);
@@ -716,7 +716,7 @@ void UI::drawModal(Tree& tree) {
                     y + 24, 24, colors::text, 1);
         g_font.draw(m_pending == MenuAction::Delete ? tree.path(m_menuNode) : m_titles->games[m_menuGame].name, cx,
                     y + 66, 16, colors::dim, 1, w - 60);
-        // Barre d'activité (la durée totale n'est pas connue)
+        // Activity bar (the total duration is unknown)
         const int bw = w - 80, bx = x + 40, by = y + 112;
         fill(bx, by, bw, 10, colors::track);
         int t = (int)(m_deleter.elapsedSeconds() * 300) % (bw + 120);
@@ -735,10 +735,10 @@ void UI::drawModal(Tree& tree) {
 }
 
 // =====================================================================
-// Treemap : zoom, curseur, tactile
+// Treemap: zoom, cursor, touch
 // =====================================================================
 
-// Y : zoome sur le dossier sélectionné ; si c'est déjà la racine du zoom, dézoome d'un niveau.
+// Y: zooms into the selected folder; if it is already the zoom root, zooms out one level.
 void UI::zoom(Tree& tree) {
     uint32_t sel = selectedNode();
     uint32_t target = tree.nodes[sel].isDir ? sel : tree.nodes[sel].parent;
@@ -749,11 +749,11 @@ void UI::zoom(Tree& tree) {
     m_map.setRoot(tree, target);
 }
 
-// Sélection depuis la treemap : met à jour l'arborescence (dépliée si nécessaire)
+// Selection from the treemap: updates the tree (expanded if needed)
 void UI::selectFromMap(Tree& tree, uint32_t node) {
     if (node == kNoNode) return;
     if (m_tab == Tab::Extensions) {
-        // Onglet Extensions : sélectionne l'extension du fichier survolé
+        // Extensions tab: selects the extension of the hovered file
         const Node& n = tree.nodes[node];
         if (n.isDir) return;
         std::string key = extensionKey(n.name, isUnderContents(tree, node));
@@ -771,10 +771,10 @@ void UI::selectFromMap(Tree& tree, uint32_t node) {
 void UI::handleCursor(Tree& tree, HidAnalogStickState stickR) {
     const int dead = 5000;
     float dx = (std::abs(stickR.x) > dead) ? stickR.x / 32767.0f : 0.0f;
-    float dy = (std::abs(stickR.y) > dead) ? -stickR.y / 32767.0f : 0.0f; // y du stick : vers le haut
+    float dy = (std::abs(stickR.y) > dead) ? -stickR.y / 32767.0f : 0.0f; // stick y: upwards
     if (dx == 0.0f && dy == 0.0f) return;
 
-    // Vitesse progressive : précis près du centre, rapide en butée
+    // Progressive speed: precise near the center, fast at full tilt
     const float speed = 14.0f;
     m_curX += dx * std::abs(dx) * speed;
     m_curY += dy * std::abs(dy) * speed;
@@ -796,7 +796,7 @@ void UI::handleTouch(Tree& tree, const HidTouchScreenState& touch) {
     const bool newTouch = !m_touching;
     m_touching = true;
 
-    // Treemap : le doigt sélectionne l'élément touché (glisser fonctionne aussi)
+    // Treemap: the finger selects the touched item (dragging works too)
     uint32_t hit = m_map.hitTest(tx, ty);
     if (hit != kNoNode) {
         m_curX = (float)tx;
@@ -806,7 +806,7 @@ void UI::handleTouch(Tree& tree, const HidTouchScreenState& touch) {
         return;
     }
 
-    // Onglet Extensions : toucher une ligne la sélectionne
+    // Extensions tab: touching a row selects it
     if (m_tab == Tab::Extensions) {
         if (newTouch && tx < kLeftW && ty >= kRowsY && ty < kScreenH - kFooterH) {
             int ri = m_extScroll + (ty - kRowsY) / kRowH;
@@ -815,7 +815,7 @@ void UI::handleTouch(Tree& tree, const HidTouchScreenState& touch) {
         return;
     }
 
-    // Arborescence : toucher une ligne la sélectionne, la retoucher déplie/replie
+    // Tree: touching a row selects it, touching it again expands/collapses it
     if (newTouch && tx < kLeftW && ty >= kRowsY && ty < kScreenH - kFooterH) {
         int ri = m_scroll + (ty - kRowsY) / kRowH;
         if (ri < 0 || ri >= (int)m_rows.size()) return;
@@ -834,7 +834,7 @@ void UI::handleTouch(Tree& tree, const HidTouchScreenState& touch) {
 }
 
 // =====================================================================
-// Rendu
+// Rendering
 // =====================================================================
 void UI::fill(int x, int y, int w, int h, SDL_Color c) {
     SDL_SetRenderDrawColor(m_r, c.r, c.g, c.b, c.a);
@@ -842,7 +842,7 @@ void UI::fill(int x, int y, int w, int h, SDL_Color c) {
     SDL_RenderFillRect(m_r, &rc);
 }
 
-// Barre du haut : nom de l'app, volume, espace utilisé/libre/total + jauge
+// Top bar: app name, volume, used/free/total space + gauge
 void UI::drawHeader(Tree* tree) {
     fill(0, 0, kScreenW, kHeaderH, colors::panel);
     g_font.draw("NXTree", 20, 14, 30, colors::text);
@@ -852,8 +852,8 @@ void UI::drawHeader(Tree* tree) {
         uint64_t used = tree->totalSpace - tree->freeSpace;
         const std::string space = trf(Str::HDR_SPACE, formatSize(used).c_str(), formatSize(tree->freeSpace).c_str(),
                                       formatSize(tree->totalSpace).c_str());
-        // Les textes varient selon la langue (le russe est plus long) : on réduit la taille
-        // jusqu'à ce que l'espace disque tienne à droite des onglets sans les chevaucher.
+        // Texts vary with the language (Russian is longer): the size is reduced
+        // until the disk space fits to the right of the tabs without overlapping them.
         const int avail = kScreenW - 20 - (tabsEnd + 24);
         static const int sizes[] = {20, 18, 16, 15};
         int size = 15;
@@ -861,14 +861,14 @@ void UI::drawHeader(Tree* tree) {
             if (g_font.width(space, sz) <= avail) { size = sz; break; }
         g_font.draw(space, kScreenW - 20, 8 + (20 - size) / 2, size, colors::text, 2, avail);
 
-        // Jauge de remplissage
+        // Fill gauge
         const int gx = kScreenW - 420, gy = 40, gw = 400, gh = 12;
         double ratio = (double)used / (double)tree->totalSpace;
         fill(gx, gy, gw, gh, colors::track);
         fill(gx, gy, (int)(ratio * gw), gh, ratio > 0.9 ? colors::error : colors::accent);
     }
 
-    // Seconde ligne : mode applet, résumé du scan, taille de cluster
+    // Second line: applet mode, scan summary, cluster size
     int x = 160;
     if (m_applet) x += g_font.draw(tr(Str::HDR_APPLET), x, 40, 14, colors::warning) + 16;
     if (tree && !tree->empty()) {
@@ -886,7 +886,7 @@ bool UI::handleNotice(u64 down) {
     return true;
 }
 
-// Fenêtre centrée sur fond assombri
+// Centered window on a darkened background
 void UI::drawNotice() {
     if (!m_notice) return;
     fill(0, 0, kScreenW, kScreenH, {0, 0, 0, 170});
@@ -900,7 +900,7 @@ void UI::drawNotice() {
     g_font.draw(tr(Str::NOTICE_CONTINUE), kScreenW / 2, y + h - 44, 18, colors::dim, 1);
 }
 
-// Onglets dans la barre du haut : l'onglet actif est souligné
+// Tabs in the top bar: the active tab is underlined
 int UI::drawTabs() {
     int x = 160;
     for (int i = 0; i < (int)Tab::Count; i++) {
@@ -920,17 +920,17 @@ void UI::drawFooter(const std::string& left, const char* hint) {
         g_font.draw(left, 16, kScreenH - kFooterH + 10, 17, colors::text, 0, kScreenW - hintW - 60);
 }
 
-// Petit triangle : ▸ replié, ▾ déplié
+// Small triangle: ▸ collapsed, ▾ expanded
 void UI::drawExpander(int x, int y, bool expanded) {
     SDL_SetRenderDrawColor(m_r, colors::dim.r, colors::dim.g, colors::dim.b, 255);
     for (int i = 0; i < 5; i++) {
-        if (expanded) SDL_RenderDrawLine(m_r, x + i, y + i, x + 8 - i, y + i);     // pointe vers le bas
-        else SDL_RenderDrawLine(m_r, x + i, y - 4 + i, x + i, y + 4 - i);            // pointe vers la droite
+        if (expanded) SDL_RenderDrawLine(m_r, x + i, y + i, x + 8 - i, y + i);     // points down
+        else SDL_RenderDrawLine(m_r, x + i, y - 4 + i, x + i, y + 4 - i);            // points right
     }
 }
 
 void UI::drawTreePanel(Tree& tree) {
-    // En-têtes de colonnes
+    // Column headers
     fill(0, kHeaderH, kLeftW, kColHeaderH, {44, 44, 52, 255});
     const int hy = kHeaderH + 4;
     g_font.draw(tr(Str::COL_NAME), kColName, hy, 15, colors::dim);
@@ -954,20 +954,20 @@ void UI::drawTreePanel(Tree& tree) {
         if (ri == m_sel) fill(0, y, kLeftW, kRowH, colors::select);
         else if (ri % 2) fill(0, y, kLeftW, kRowH, colors::rowAlt);
 
-        // Indentation, triangle, icône, nom
+        // Indentation, triangle, icon, name
         int x = kColName + row.depth * kIndent;
         if (n.isDir && n.childCount) drawExpander(x, y + kRowH / 2 - 2, m_expanded[row.node]);
         x += 12;
         if (n.isDir) {
-            fill(x, y + 7, 6, 3, colors::folder);   // onglet du dossier
+            fill(x, y + 7, 6, 3, colors::folder);   // folder tab
             fill(x, y + 9, 13, 9, colors::folder);
         } else {
-            fill(x + 2, y + 6, 9, 12, colors::dim);  // feuille
+            fill(x + 2, y + 6, 9, 12, colors::dim);  // sheet
         }
         x += 18;
         const char* name = (row.node == 0) ? "sdmc:/" : n.name;
         SDL_Color nameColor = n.error ? colors::error : colors::text;
-        // Contenu Nintendo identifié : on affiche le nom du jeu (couleur du jeu)
+        // Identified Nintendo content: show the game name (in the game's color)
         int game = ncaGame(tree, row.node, false);
         if (game >= 0) {
             name = m_titles->games[game].name.c_str();
@@ -975,7 +975,7 @@ void UI::drawTreePanel(Tree& tree) {
         }
         if (kColNameEnd - x > 12) g_font.draw(name, x, ty, kRowFont, nameColor, 0, kColNameEnd - x);
 
-        // % du parent avec petite barre
+        // % of parent with a small bar
         double pct = 100.0;
         if (n.parent != kNoNode) {
             uint64_t ps = tree.nodes[n.parent].size;
@@ -994,7 +994,7 @@ void UI::drawTreePanel(Tree& tree) {
     }
     SDL_RenderSetClipRect(m_r, nullptr);
 
-    // Barre de défilement
+    // Scroll bar
     if ((int)m_rows.size() > vis) {
         const int sy = kRowsY, sh = kScreenH - kFooterH - kRowsY;
         int th = sh * vis / (int)m_rows.size();
@@ -1004,11 +1004,11 @@ void UI::drawTreePanel(Tree& tree) {
         fill(kLeftW - 6, tyb, 4, th, colors::dim);
     }
 
-    // Séparateur vertical
+    // Vertical separator
     fill(kLeftW, kHeaderH, 4, kScreenH - kHeaderH - kFooterH, colors::panel);
 }
 
-// Panneau de droite : treemap du dossier zoomé
+// Right panel: treemap of the zoomed folder
 void UI::drawMapPanel(Tree& tree) {
     fill(kRightX, kHeaderH, kScreenW - kRightX, kColHeaderH, {44, 44, 52, 255});
     const uint32_t zr = m_map.root();
@@ -1022,7 +1022,7 @@ void UI::drawMapPanel(Tree& tree) {
 
     m_map.draw(tree, m_tab == Tab::Browser ? selectedNode() : kNoNode);
 
-    // Curseur du stick droit (croix)
+    // Right stick cursor (crosshair)
     if (m_cursorVisible) {
         int cx = (int)m_curX, cy = (int)m_curY;
         SDL_SetRenderDrawColor(m_r, 0, 0, 0, 255);
@@ -1057,7 +1057,7 @@ void UI::drawBrowser(Tree& tree, Scanner& sc) {
     drawTreePanel(tree);
     drawMapPanel(tree);
 
-    // Barre du bas : chemin complet + taille de la sélection
+    // Bottom bar: full path + size of the selection
     const uint32_t sel = selectedNode();
     const Node& n = tree.nodes[sel];
     std::string left = (sel == 0 ? std::string("/") : tree.path(sel)) + "   —   " + formatSize(n.size);
@@ -1067,7 +1067,7 @@ void UI::drawBrowser(Tree& tree, Scanner& sc) {
     drawFooter(left, tr(Str::HINT_TREE));
 }
 
-// Onglet Extensions : liste triée par taille totale, avec la couleur de la treemap
+// Extensions tab: list sorted by total size, with the treemap color
 void UI::drawExtPanel(Tree& tree) {
     fill(0, kHeaderH, kLeftW, kColHeaderH, {44, 44, 52, 255});
     const int hy = kHeaderH + 4;
@@ -1091,7 +1091,7 @@ void UI::drawExtPanel(Tree& tree) {
         if (ri == m_extSel) fill(0, y, kLeftW, kRowH, colors::select);
         else if (ri % 2) fill(0, y, kLeftW, kRowH, colors::rowAlt);
 
-        // Pastille de couleur (bordée de noir pour rester visible sur la sélection)
+        // Color swatch (black border to stay visible on the selection)
         fill(kExtSwatch - 1, y + 4, 16, 16, {0, 0, 0, 255});
         fill(kExtSwatch, y + 5, 14, 14, e.color);
 
@@ -1108,7 +1108,7 @@ void UI::drawExtPanel(Tree& tree) {
     }
     SDL_RenderSetClipRect(m_r, nullptr);
 
-    // Barre de défilement
+    // Scroll bar
     if ((int)m_exts.size() > vis) {
         const int sy = kRowsY, sh = kScreenH - kFooterH - kRowsY;
         int th = sh * vis / (int)m_exts.size();
@@ -1121,7 +1121,7 @@ void UI::drawExtPanel(Tree& tree) {
     fill(kLeftW, kHeaderH, 4, kScreenH - kHeaderH - kFooterH, colors::panel);
 }
 
-// Onglet Jeux installés : liste (icône, nom, NAND, SD, total), détails et mini-treemap
+// Installed games tab: list (icon, name, NAND, SD, total), details and mini-treemap
 void UI::drawGamesTab() {
     if (!m_titles || m_titles->state() == TitlesState::Loading || m_titles->state() == TitlesState::Idle) {
         char buf[96];
@@ -1149,7 +1149,7 @@ void UI::drawGamesTab() {
         return;
     }
 
-    // --- Liste ---
+    // --- List ---
     fill(0, kHeaderH, kLeftW, kColHeaderH, {44, 44, 52, 255});
     const int hy = kHeaderH + 4;
     g_font.draw(tr(Str::COL_GAME), kGameName, hy, 15, colors::dim);
@@ -1167,7 +1167,7 @@ void UI::drawGamesTab() {
 
         if (gi == m_gameSel) fill(0, y, kLeftW, kGameRowH, colors::select);
         else if (gi % 2) fill(0, y, kLeftW, kGameRowH, colors::rowAlt);
-        fill(0, y, 4, kGameRowH, g.color); // repère de couleur (identique à la treemap)
+        fill(0, y, 4, kGameRowH, g.color); // color marker (same as the treemap)
 
         SDL_Rect ir{10, y + (kGameRowH - kGameIcon) / 2, kGameIcon, kGameIcon};
         if (SDL_Texture* t = m_titles->icon(m_r, gi)) SDL_RenderCopy(m_r, t, nullptr, &ir);
@@ -1194,10 +1194,10 @@ void UI::drawGamesTab() {
     }
     fill(kLeftW, kHeaderH, 4, kScreenH - kHeaderH - kFooterH, colors::panel);
 
-    // --- Détails du jeu sélectionné ---
+    // --- Details of the selected game ---
     drawGameDetails(games[m_gameSel], m_gameSel);
 
-    // --- Mini-treemap des jeux ---
+    // --- Games mini-treemap ---
     g_font.draw(tr(Str::GAMES_MAP), kGamesMap.x, kGamesMap.y - 26, 16, colors::dim);
     fill(kGamesMap.x, kGamesMap.y, kGamesMap.w, kGamesMap.h, {18, 18, 22, 255});
     for (size_t i = 0; i < m_gameRects.size(); i++) {
@@ -1206,7 +1206,7 @@ void UI::drawGamesTab() {
         int x1 = (int)(f.x + f.w + 0.5f), y1 = (int)(f.y + f.h + 0.5f);
         if (x1 - x0 < 2 || y1 - y0 < 2) continue;
         fill(x0, y0, x1 - x0 - 1, y1 - y0 - 1, games[i].color);
-        // Icône du jeu au centre si le rectangle est assez grand
+        // Game icon in the center if the rectangle is large enough
         int side = std::min(x1 - x0, y1 - y0) - 8;
         if (side > 96) side = 96;
         if (side >= 28) {
@@ -1227,7 +1227,7 @@ void UI::drawGamesTab() {
         }
     }
 
-    // --- Barre du bas : totaux ---
+    // --- Bottom bar: totals ---
     uint64_t nand = 0, sd = 0;
     for (const GameInfo& g : games) { nand += g.total(kNand); sd += g.total(kSd); }
     std::string left = trf(Str::GAMES_FOOT, formatCount(games.size()).c_str(), formatSize(nand).c_str(),
@@ -1251,7 +1251,7 @@ void UI::drawGameDetails(const GameInfo& g, int index) {
     fill(tx, y + 96, 26, 14, g.color);
     g_font.draw(trf(Str::GAME_TOTAL, formatSize(g.total()).c_str()), tx + 36, y + 93, 17, colors::text);
 
-    // Tableau : jeu de base / mise à jour / DLC × NAND / SD
+    // Table: base game / update / DLC × NAND / SD
     y += 148;
     const int c0 = x, c1 = x + 300, c2 = x + 420, c3 = kScreenW - 24;
     g_font.draw("NAND", c1, y, 15, colors::dim, 2);
@@ -1282,7 +1282,7 @@ void UI::drawScanProgress(Scanner& sc) {
              formatCount(sc.dirs()).c_str(), formatSize(sc.bytes()).c_str());
     g_font.draw(buf, cx, 280, 24, colors::text, 1);
 
-    // Barre d'activité animée (le total n'est pas connu à l'avance)
+    // Animated activity bar (the total is not known in advance)
     const int bw = 700, bh = 10, bx = cx - bw / 2, by = 340;
     fill(bx, by, bw, bh, colors::track);
     int t = (int)(sc.elapsedSeconds() * 400) % (bw + 160);
