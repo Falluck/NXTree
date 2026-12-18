@@ -29,6 +29,7 @@ struct Node {
     uint32_t dirs;        // nombre de sous-dossiers contenus (récursif)
     uint8_t  isDir;
     uint8_t  error;       // 1 = dossier illisible
+    uint8_t  deleted;     // 1 = supprimé depuis NXTree (ignoré partout, ainsi que son contenu)
 };
 
 // Pool de chaînes : alloue par gros blocs pour éviter des milliers de petites allocations.
@@ -65,6 +66,13 @@ public:
     // Après le scan : remonte les tailles/compteurs vers les parents,
     // puis trie les enfants de chaque dossier par taille décroissante.
     void finalize();
+
+    // Retire un nœud supprimé : le marque (avec tout son contenu) et retranche
+    // ses tailles et compteurs de tous ses ancêtres.
+    void removeNode(uint32_t idx);
+
+    // Enfants encore présents d'un dossier, triés par taille décroissante.
+    void liveChildren(uint32_t idx, std::vector<uint32_t>& out) const;
 
     // Change la taille de cluster et recalcule toutes les tailles allouées.
     void setClusterSize(uint32_t size);

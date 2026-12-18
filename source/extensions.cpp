@@ -25,6 +25,7 @@ std::vector<ExtStat> computeExtensions(const Tree& tree) {
 
     for (uint32_t i = 1; i < count; i++) {
         const Node& n = tree.nodes[i];
+        if (n.deleted) continue;
         contents[i] = contents[n.parent];
         if (n.isDir) {
             if (!contents[i] && strcmp(n.name, "Contents") == 0 &&

@@ -71,7 +71,8 @@ private:
     };
 
     void layoutNode(const Tree& tree, uint32_t node, float x, float y, float w, float h, LayoutCtx ctx);
-    void squarify(const Tree& tree, uint32_t parent, float x, float y, float w, float h, const LayoutCtx& ctx);
+    void squarify(const Tree& tree, const std::vector<uint32_t>& items, float x, float y, float w, float h,
+                  const LayoutCtx& ctx);
     void place(const Tree& tree, uint32_t node, float x, float y, float w, float h, const LayoutCtx& ctx);
     void render(const Tree& tree);
     const Rect* rectOf(const Tree& tree, uint32_t node) const;

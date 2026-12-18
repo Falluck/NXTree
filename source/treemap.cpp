@@ -184,7 +184,9 @@ void Treemap::layoutNode(const Tree& tree, uint32_t node, float x, float y, floa
         x += 1; y += 1; w -= 2; h -= 2;
     }
     ctx.height *= kCushionF;
-    squarify(tree, node, x, y, w, h, ctx);
+    std::vector<uint32_t> items;
+    tree.liveChildren(node, items); // ignore les éléments supprimés, triés par taille décroissante
+    squarify(tree, items, x, y, w, h, ctx);
 }
 
 void squarifyRects(const std::vector<double>& sizes, float x, float y, float w, float h,
@@ -225,22 +227,26 @@ void squarifyRects(const std::vector<double>& sizes, float x, float y, float w, 
 
 // Algorithme squarified : les enfants (déjà triés par taille décroissante) sont placés
 // par rangées le long du plus petit côté, tant que le pire rapport d'aspect s'améliore.
-void Treemap::squarify(const Tree& tree, uint32_t parent, float x, float y, float w, float h, const LayoutCtx& ctx) {
-    const Node& p = tree.nodes[parent];
-    const double scale = (double)w * (double)h / (double)p.size; // pixels² par octet
-    const uint32_t first = p.firstChild, end = p.firstChild + p.childCount;
+void Treemap::squarify(const Tree& tree, const std::vector<uint32_t>& items, float x, float y, float w, float h,
+                       const LayoutCtx& ctx) {
+    double total = 0;
+    for (uint32_t k : items) total += (double)tree.nodes[k].size;
+    if (total <= 0) return;
+    const double scale = (double)w * (double)h / total; // pixels² par octet
+    auto area = [&](size_t k) { return (double)tree.nodes[items[k]].size * scale; };
 
-    uint32_t i = first;
-    while (i < end && tree.nodes[i].size > 0 && w >= 1.0f && h >= 1.0f) {
+    size_t i = 0;
+    const size_t end = items.size();
+    while (i < end && area(i) > 0 && w >= 1.0f && h >= 1.0f) {
         const double side = std::min(w, h);
         const double side2 = side * side;
-        const double maxArea = (double)tree.nodes[i].size * scale; // le plus grand de la rangée
+        const double maxArea = area(i); // le plus grand de la rangée
 
         // Construit la rangée gloutonnement
-        uint32_t j = i;
+        size_t j = i;
         double rowArea = 0.0, worstPrev = 1e300;
-        while (j < end && tree.nodes[j].size > 0) {
-            const double a = (double)tree.nodes[j].size * scale;
+        while (j < end && area(j) > 0) {
+            const double a = area(j);
             const double sum = rowArea + a;
             const double worst = std::max(side2 * maxArea / (sum * sum), (sum * sum) / (side2 * a));
             if (j > i && worst > worstPrev) break;
@@ -253,18 +259,18 @@ void Treemap::squarify(const Tree& tree, uint32_t parent, float x, float y, floa
         const float thick = (float)(rowArea / side);
         if (w >= h) {
             float cy = y;
-            for (uint32_t k = i; k < j; k++) {
-                float ch = (float)((double)tree.nodes[k].size * scale / thick);
-                place(tree, k, x, cy, thick, ch, ctx);
+            for (size_t k = i; k < j; k++) {
+                float ch = (float)(area(k) / thick);
+                place(tree, items[k], x, cy, thick, ch, ctx);
                 cy += ch;
             }
             x += thick;
             w -= thick;
         } else {
             float cx = x;
-            for (uint32_t k = i; k < j; k++) {
-                float cw = (float)((double)tree.nodes[k].size * scale / thick);
-                place(tree, k, cx, y, cw, thick, ctx);
+            for (size_t k = i; k < j; k++) {
+                float cw = (float)(area(k) / thick);
+                place(tree, items[k], cx, y, cw, thick, ctx);
                 cx += cw;
             }
             y += thick;
