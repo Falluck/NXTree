@@ -51,6 +51,10 @@ public:
     // Index du jeu propriétaire d'un fichier/dossier .nca de la SD, ou -1.
     int gameForNca(const char* name) const;
 
+    // Après une suppression via ns : retire le jeu de la liste (archive = faux), ou remet ses
+    // tailles à zéro (archive = vrai, le jeu reste installé sous forme d'icône).
+    void onGameDeleted(int index, bool archive);
+
     // Texture de l'icône (créée au premier appel). nullptr si pas d'icône.
     SDL_Texture* icon(SDL_Renderer* r, int index);
 

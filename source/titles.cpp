@@ -252,6 +252,38 @@ int Titles::gameForNca(const char* name) const {
     return it == m_ncaToGame.end() ? -1 : it->second;
 }
 
+void Titles::onGameDeleted(int index, bool archive) {
+    if (index < 0 || index >= (int)games.size()) return;
+    // Ses contenus n'existent plus : ils ne doivent plus être associés au jeu
+    for (auto it = m_ncaToGame.begin(); it != m_ncaToGame.end();) {
+        if (it->second == index) it = m_ncaToGame.erase(it);
+        else ++it;
+    }
+    if (archive) {
+        GameInfo& g = games[index];
+        for (int s = 0; s < 2; s++) g.app[s] = g.patch[s] = g.addon[s] = 0;
+        // Le jeu archivé passe en fin de liste (taille nulle) : on remet l'ordre à jour
+        std::vector<int> order(games.size());
+        for (size_t i = 0; i < order.size(); i++) order[i] = (int)i;
+        std::stable_sort(order.begin(), order.end(),
+                         [this](int a, int b) { return games[a].total() > games[b].total(); });
+        std::vector<int> newIndex(games.size());
+        std::vector<GameInfo> sorted;
+        sorted.reserve(games.size());
+        for (size_t i = 0; i < order.size(); i++) {
+            newIndex[order[i]] = (int)i;
+            sorted.push_back(std::move(games[order[i]]));
+        }
+        games = std::move(sorted);
+        for (auto& kv : m_ncaToGame) kv.second = newIndex[kv.second];
+        return;
+    }
+    if (games[index].iconTex) SDL_DestroyTexture(games[index].iconTex);
+    games.erase(games.begin() + index);
+    for (auto& kv : m_ncaToGame)
+        if (kv.second > index) kv.second--;
+}
+
 SDL_Texture* Titles::icon(SDL_Renderer* r, int index) {
     if (index < 0 || index >= (int)games.size()) return nullptr;
     GameInfo& g = games[index];

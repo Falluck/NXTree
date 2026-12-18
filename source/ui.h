@@ -6,6 +6,7 @@
 
 #include <vector>
 
+#include "deleter.h"
 #include "extensions.h"
 #include "scanner.h"
 #include "titles.h"
@@ -41,6 +42,9 @@ private:
     int m_frames = 0;
 };
 
+// Fenêtres modales du menu contextuel (touche -)
+enum class Modal : int { None, Menu, Confirm, Deleting, Result };
+
 // Onglets (L / R)
 enum class Tab : int { Browser = 0, Extensions = 1, Games = 2, Count = 3 };
 
@@ -60,6 +64,11 @@ public:
     // stickR : stick droit (curseur de la treemap) ; touch : état de l'écran tactile.
     void handleInput(Tree& tree, u64 down, u64 held, HidAnalogStickState stickR,
                      const HidTouchScreenState& touch);
+
+    // Vrai quand une fenêtre modale (menu, confirmation, suppression) est ouverte.
+    bool busy() const { return m_modal != Modal::None; }
+    // Menu, confirmation et suppression : dessinés par-dessus l'écran.
+    void drawModal(Tree& tree);
 
     // Fenêtre d'avertissement (mode applet) affichée au démarrage par-dessus l'écran.
     // Retourne vrai si l'entrée a été consommée (la fenêtre est ouverte).
@@ -91,6 +100,22 @@ private:
     int visibleGameRows() const;
     void layoutGamesMap();
     int ncaGame(const Tree& tree, uint32_t node, bool includeChunks) const;
+
+    // Menu contextuel et suppression
+    enum class MenuAction : int { Delete, DeleteGame, ArchiveGame, Zoom, Cluster, Close };
+    struct MenuItem {
+        std::string label;
+        MenuAction action;
+        bool enabled;
+    };
+    void openMenu(Tree& tree);
+    void handleModal(Tree& tree, u64 down, u64 held);
+    void runMenuAction(Tree& tree, MenuAction action);
+    void cycleCluster(Tree& tree);
+    void applyDeletion(Tree& tree);
+    void applyGameDeletion(Tree& tree);
+    void addGameMenuItems(int game);
+    void drawBox(int w, int h, SDL_Color border, int& x, int& y);
 
     // Onglets
     void switchTab(Tree& tree, int delta);
@@ -125,6 +150,20 @@ private:
     KeyRepeat m_repeat;
 
     Tab m_tab = Tab::Browser;
+
+    // Menu contextuel / suppression
+    Modal m_modal = Modal::None;
+    std::vector<MenuItem> m_menu;
+    int m_menuSel = 0;
+    uint32_t m_menuNode = 0;        // élément visé par le menu
+    int m_menuGame = -1;            // jeu visé par le menu (-1 : aucun)
+    MenuAction m_pending = MenuAction::Close; // action en attente de confirmation
+    const char* m_protectReason = nullptr;
+    bool m_confirmDelete = false;   // bouton choisi dans la confirmation (faux = Annuler)
+    Deleter m_deleter;
+    std::string m_resultTitle, m_resultDetail;
+    bool m_resultOk = false;
+    std::vector<uint32_t> m_tmpChildren;
 
     // Onglet Extensions
     std::vector<ExtStat> m_exts;
