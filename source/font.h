@@ -35,6 +35,7 @@ private:
     TTF_Font* get(int size);
     SDL_Texture* render(const std::string& text, int size, SDL_Color color, int& w, int& h);
     std::string ellipsize(const std::string& text, int size, int maxW);
+    std::string computeEllipsis(const std::string& text, int size, int maxW);
 
     struct CachedText {
         SDL_Texture* tex;
@@ -48,6 +49,7 @@ private:
     std::unordered_map<int, TTF_Font*> m_fonts;          // une instance TTF par taille
     std::unordered_map<std::string, CachedText> m_cache; // textes déjà rendus
     std::list<std::string> m_lru;                        // ordre d'utilisation (front = récent)
+    std::unordered_map<std::string, std::string> m_ellipsized; // textes tronqués déjà calculés
     static constexpr size_t kMaxCache = 600;
 };
 

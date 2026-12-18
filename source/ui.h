@@ -1,7 +1,10 @@
-// ui.h — Rendu de l'interface (écrans de scan et de résultats)
+// ui.h — Interface : barre du haut, panneau arborescence, panneau de droite, barre du bas, entrées
 #pragma once
 
 #include <SDL2/SDL.h>
+#include <switch.h>
+
+#include <vector>
 
 #include "scanner.h"
 #include "tree.h"
@@ -13,29 +16,69 @@ static constexpr int kScreenH = 720;
 namespace colors {
 static constexpr SDL_Color bg       {24, 24, 28, 255};
 static constexpr SDL_Color panel    {36, 36, 42, 255};
+static constexpr SDL_Color rowAlt   {30, 30, 35, 255};
+static constexpr SDL_Color select   {45, 85, 150, 255};
 static constexpr SDL_Color text     {235, 235, 240, 255};
 static constexpr SDL_Color dim      {150, 150, 160, 255};
 static constexpr SDL_Color accent   {70, 140, 230, 255};
+static constexpr SDL_Color folder   {230, 190, 90, 255};
+static constexpr SDL_Color track    {60, 60, 70, 255};
 static constexpr SDL_Color warning  {255, 170, 60, 255};
 static constexpr SDL_Color error    {235, 80, 80, 255};
 }
+
+// Répétition automatique des touches maintenues (navigation dans les listes)
+class KeyRepeat {
+public:
+    // Retourne les touches « actives » cette image : appui initial, puis répétition
+    // après un délai tant que la touche reste maintenue.
+    u64 update(u64 down, u64 held, u64 mask);
+private:
+    u64 m_key = 0;
+    int m_frames = 0;
+};
 
 class UI {
 public:
     void init(SDL_Renderer* r, bool appletMode) { m_r = r; m_applet = appletMode; }
 
-    // Écran pendant le scan (progression, compteurs, chemin en cours)
+    // À appeler une fois quand un scan se termine : réinitialise la vue.
+    void onScanDone(Tree& tree);
+    // Gestion des entrées sur l'écran de navigation.
+    void handleInput(Tree& tree, u64 down, u64 held);
+
     void drawScanProgress(Scanner& sc);
-    // Écran de résultats : top 20 des éléments de la racine (étape 2)
-    void drawTopList(Tree& tree, Scanner& sc);
-    // Écran d'erreur ou d'annulation
+    void drawBrowser(Tree& tree, Scanner& sc);
     void drawMessage(const char* title, const char* detail, SDL_Color color);
 
 private:
+    struct Row {
+        uint32_t node;
+        uint16_t depth;
+    };
+
+    // Rendu
     void fill(int x, int y, int w, int h, SDL_Color c);
     void drawHeader(Tree* tree);
-    void drawFooter(const char* hint);
+    void drawFooter(const std::string& left, const char* hint);
+    void drawTreePanel(Tree& tree);
+    void drawDetailsPanel(Tree& tree, Scanner& sc);
+    void drawExpander(int x, int y, bool expanded);
+
+    // Arborescence
+    void rebuildRows(Tree& tree);
+    void selectNode(Tree& tree, uint32_t node);
+    void moveSelection(int delta);
+    void ensureVisible();
+    int visibleRows() const;
+    uint32_t selectedNode() const { return m_rows.empty() ? 0 : m_rows[m_sel].node; }
 
     SDL_Renderer* m_r = nullptr;
     bool m_applet = false;
+
+    std::vector<Row> m_rows;          // lignes visibles (dossiers dépliés aplatis)
+    std::vector<uint8_t> m_expanded;  // état déplié par nœud
+    int m_sel = 0;                    // ligne sélectionnée
+    int m_scroll = 0;                 // première ligne affichée
+    KeyRepeat m_repeat;
 };

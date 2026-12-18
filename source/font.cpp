@@ -45,6 +45,7 @@ void Font::clearCache() {
     for (auto& kv : m_cache) SDL_DestroyTexture(kv.second.tex);
     m_cache.clear();
     m_lru.clear();
+    m_ellipsized.clear();
 }
 
 SDL_Texture* Font::render(const std::string& text, int size, SDL_Color color, int& w, int& h) {
@@ -102,6 +103,18 @@ int Font::lineHeight(int size) {
 
 // Tronque le texte (en respectant l'UTF-8) et ajoute « … » pour tenir dans maxW
 std::string Font::ellipsize(const std::string& text, int size, int maxW) {
+    // Résultat mis en cache : la mesure répétée du texte est coûteuse à chaque image
+    std::string key = std::to_string(size) + "|" + std::to_string(maxW) + "|" + text;
+    auto it = m_ellipsized.find(key);
+    if (it != m_ellipsized.end()) return it->second;
+    if (m_ellipsized.size() > 4000) m_ellipsized.clear();
+
+    std::string result = computeEllipsis(text, size, maxW);
+    m_ellipsized.emplace(std::move(key), result);
+    return result;
+}
+
+std::string Font::computeEllipsis(const std::string& text, int size, int maxW) {
     if (width(text, size) <= maxW) return text;
     const std::string dots = "\xE2\x80\xA6"; // « … »
     std::string s = text;
