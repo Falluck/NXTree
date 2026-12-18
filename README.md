@@ -87,12 +87,9 @@ unusable, some paths cannot be deleted:
 | Folder only (contents can be deleted) | `/`, `/atmosphere`, `/atmosphere/contents`, `/switch`, `/Nintendo/Album` |
 | Boot files | `payload.bin`, `boot.dat`, `boot.ini`, `hbmenu.nro`, `atmosphere/package3`, `atmosphere/stratosphere.romfs`, `atmosphere/hbl.nsp`, `atmosphere/fusee*.bin` |
 
-Only the contents of `/Nintendo/Album` (screenshots and videos) can be deleted directly;
-the console's Album may show ghost thumbnails until the next reboot.
-
 Other files under `/Nintendo` are never erased directly: the console would keep the game in its
 records ("corrupted" game, orphaned DLC and updates). To free a game's space, use
-**Delete game** or **Archive game**, which go through the system.
+**Delete game** or **Archive game**.
 
 If a deletion fails, part of the contents may already have been deleted: rescan (X) to get an
 accurate state again.
