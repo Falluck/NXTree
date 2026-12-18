@@ -1,4 +1,4 @@
-# Fins de ligne normalisées (LF) : le Makefile et les sources sont compilés sous MSYS2
+# Normalized line endings (LF): the Makefile and sources are built under MSYS2
 * text=auto eol=lf
 *.jpg binary
 *.png binary
