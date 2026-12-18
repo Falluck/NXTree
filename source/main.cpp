@@ -1,13 +1,12 @@
 // main.cpp — NXTree : point d'entrée, initialisation des services et boucle principale.
-// Étape 1 : squelette (SDL2 + police système, écran avec « NXTree », + pour quitter).
 #include <switch.h>
 #include <SDL2/SDL.h>
 #include <cstdio>
 
 #include "font.h"
-
-static constexpr int kScreenW = 1280;
-static constexpr int kScreenH = 720;
+#include "scanner.h"
+#include "tree.h"
+#include "ui.h"
 
 // Affiche une erreur fatale via la console texte de libnx (sans SDL),
 // puis attend que l'utilisateur appuie sur + pour quitter.
@@ -69,9 +68,12 @@ int main(int argc, char** argv) {
     AppletType at = appletGetAppletType();
     bool appletMode = (at != AppletType_Application && at != AppletType_SystemApplication);
 
-    const SDL_Color white{255, 255, 255, 255};
-    const SDL_Color grey{160, 160, 170, 255};
-    const SDL_Color orange{255, 170, 60, 255};
+    UI ui;
+    ui.init(renderer, appletMode);
+
+    Tree tree;
+    Scanner scanner;
+    scanner.start(&tree); // le scan démarre dès le lancement
 
     // --- Boucle principale ---
     while (appletMainLoop()) {
@@ -79,18 +81,47 @@ int main(int argc, char** argv) {
         u64 down = padGetButtonsDown(&pad);
         if (down & HidNpadButton_Plus) break;
 
-        SDL_SetRenderDrawColor(renderer, 0, 0, 0, 255);
+        ScanState st = scanner.state();
+        if (scanner.running()) {
+            if (down & HidNpadButton_B) scanner.cancel();
+        } else if (down & HidNpadButton_X) {
+            scanner.start(&tree);
+            st = scanner.state();
+        }
+
+        SDL_SetRenderDrawColor(renderer, colors::bg.r, colors::bg.g, colors::bg.b, 255);
         SDL_RenderClear(renderer);
 
-        g_font.draw("NXTree", kScreenW / 2, 280, 64, white, 1);
-        g_font.draw("Analyseur d'espace disque — étape 1 : squelette", kScreenW / 2, 380, 26, grey, 1);
-        if (appletMode)
-            g_font.draw("Mode applet détecté : lancez NXTree en maintenant R sur un jeu pour plus de mémoire.",
-                        kScreenW / 2, 440, 22, orange, 1);
-        g_font.draw("Appuyez sur + pour quitter", kScreenW / 2, 660, 22, grey, 1);
+        switch (st) {
+            case ScanState::Scanning:
+            case ScanState::Finalizing:
+                ui.drawScanProgress(scanner);
+                break;
+            case ScanState::Done:
+                ui.drawTopList(tree, scanner);
+                break;
+            case ScanState::Cancelled:
+                ui.drawMessage("Scan annulé", "", colors::warning);
+                break;
+            case ScanState::Error: {
+                char buf[96];
+                Result r = scanner.lastResult();
+                snprintf(buf, sizeof(buf), "Code Result : 0x%08X (module %u, description %u)", r,
+                         R_MODULE(r), R_DESCRIPTION(r));
+                ui.drawMessage("Impossible d'ouvrir la carte SD", buf, colors::error);
+                break;
+            }
+            case ScanState::Idle:
+                break;
+        }
 
         SDL_RenderPresent(renderer);
     }
+
+    // Arrêt propre du scan en cours avant de libérer quoi que ce soit
+    scanner.cancel();
+    scanner.join();
+    tree.clear();
 
     // --- Nettoyage ---
     g_font.exit();
