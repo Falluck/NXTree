@@ -96,7 +96,7 @@ accurate state again.
 
 ## Installation
 
-1. Download `NXTree-vX.Y.Z.zip` from the [Releases](https://github.com/Falluck/SwitchTree/releases)
+1. Download `NXTree-vX.Y.Z.zip` from the [Releases](https://github.com/Falluck/NXTree/releases)
    page and extract its contents **to the root of the SD card** (it creates
    `switch/NXTree/NXTree.nro`).
 2. Launch NXTree from the Homebrew Menu, preferably in **application mode**: hold **R** while
