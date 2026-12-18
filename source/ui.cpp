@@ -32,6 +32,19 @@ static constexpr int kColAllocR = 492;
 static constexpr int kColFilesR = 546;
 static constexpr int kColDirsR = 588;
 
+// Colonnes de l'onglet Extensions
+static constexpr int kExtSwatch = 10;
+static constexpr int kExtLabel = 32;
+static constexpr int kExtLabelEnd = 196;
+static constexpr int kExtBar = 202;
+static constexpr int kExtBarW = 60;
+static constexpr int kExtPctR = 336;
+static constexpr int kExtSizeR = 420;
+static constexpr int kExtAllocR = 500;
+static constexpr int kExtFilesR = 588;
+
+static const char* const kTabNames[] = {"Arborescence", "Extensions", "Jeux installés"};
+
 // Touches de navigation soumises à la répétition automatique
 static constexpr u64 kNavUp = HidNpadButton_Up | HidNpadButton_StickLUp;
 static constexpr u64 kNavDown = HidNpadButton_Down | HidNpadButton_StickLDown;
@@ -89,7 +102,11 @@ void UI::onScanDone(Tree& tree) {
     m_scroll = 0;
     m_cursorVisible = false;
     rebuildRows(tree);
+    m_exts = computeExtensions(tree);
+    m_extSel = 0;
+    m_extScroll = 0;
     m_map.setRoot(tree, 0);
+    updateHighlight(tree);
 }
 
 void UI::rebuildRows(Tree& tree) {
@@ -154,10 +171,62 @@ void UI::handleInput(Tree& tree, u64 down, u64 held, HidAnalogStickState stickR,
                      const HidTouchScreenState& touch) {
     if (m_rows.empty()) return;
 
-    handleTouch(tree, touch);
-    handleCursor(tree, stickR);
-    if (down & HidNpadButton_Y) zoom(tree);
+    if (down & HidNpadButton_L) switchTab(tree, -1);
+    if (down & HidNpadButton_R) switchTab(tree, +1);
 
+    switch (m_tab) {
+        case Tab::Browser:
+            handleTouch(tree, touch);
+            handleCursor(tree, stickR);
+            if (down & HidNpadButton_Y) zoom(tree);
+            handleBrowserInput(tree, down, held);
+            break;
+        case Tab::Extensions:
+            handleTouch(tree, touch);
+            handleCursor(tree, stickR);
+            if (down & HidNpadButton_Y) zoom(tree);
+            handleExtInput(tree, down, held);
+            break;
+        default:
+            break;
+    }
+}
+
+// Change d'onglet (L / R), avec bouclage
+void UI::switchTab(Tree& tree, int delta) {
+    const int n = (int)Tab::Count;
+    m_tab = (Tab)(((int)m_tab + delta + n) % n);
+    m_cursorVisible = false;
+    updateHighlight(tree);
+}
+
+// La surbrillance par extension n'est active que dans l'onglet Extensions
+void UI::updateHighlight(Tree& tree) {
+    bool on = m_tab == Tab::Extensions && !m_exts.empty();
+    m_map.setHighlight(tree, on ? m_exts[m_extSel].key : std::string(), on);
+}
+
+void UI::selectExt(Tree& tree, int index) {
+    if (m_exts.empty()) return;
+    if (index < 0) index = 0;
+    if (index >= (int)m_exts.size()) index = (int)m_exts.size() - 1;
+    m_extSel = index;
+    const int vis = visibleRows();
+    if (m_extSel < m_extScroll) m_extScroll = m_extSel;
+    if (m_extSel >= m_extScroll + vis) m_extScroll = m_extSel - vis + 1;
+    updateHighlight(tree);
+}
+
+void UI::handleExtInput(Tree& tree, u64 down, u64 held) {
+    u64 nav = m_repeat.update(down, held, kRepeatMask);
+    const int page = visibleRows() - 1;
+    if (nav & kNavUp) selectExt(tree, m_extSel - 1);
+    if (nav & kNavDown) selectExt(tree, m_extSel + 1);
+    if (nav & HidNpadButton_ZL) selectExt(tree, m_extSel - page);
+    if (nav & HidNpadButton_ZR) selectExt(tree, m_extSel + page);
+}
+
+void UI::handleBrowserInput(Tree& tree, u64 down, u64 held) {
     u64 nav = m_repeat.update(down, held, kRepeatMask);
     const int page = visibleRows() - 1;
     if (nav & kNavUp) moveSelection(-1);
@@ -220,7 +289,20 @@ void UI::zoom(Tree& tree) {
 
 // Sélection depuis la treemap : met à jour l'arborescence (dépliée si nécessaire)
 void UI::selectFromMap(Tree& tree, uint32_t node) {
-    if (node == kNoNode || node == selectedNode()) return;
+    if (node == kNoNode) return;
+    if (m_tab == Tab::Extensions) {
+        // Onglet Extensions : sélectionne l'extension du fichier survolé
+        const Node& n = tree.nodes[node];
+        if (n.isDir) return;
+        std::string key = extensionKey(n.name, isUnderContents(tree, node));
+        for (size_t i = 0; i < m_exts.size(); i++)
+            if (m_exts[i].key == key) {
+                if ((int)i != m_extSel) selectExt(tree, (int)i);
+                break;
+            }
+        return;
+    }
+    if (node == selectedNode()) return;
     selectNode(tree, node);
 }
 
@@ -262,6 +344,15 @@ void UI::handleTouch(Tree& tree, const HidTouchScreenState& touch) {
         return;
     }
 
+    // Onglet Extensions : toucher une ligne la sélectionne
+    if (m_tab == Tab::Extensions) {
+        if (newTouch && tx < kLeftW && ty >= kRowsY && ty < kScreenH - kFooterH) {
+            int ri = m_extScroll + (ty - kRowsY) / kRowH;
+            if (ri < (int)m_exts.size()) selectExt(tree, ri);
+        }
+        return;
+    }
+
     // Arborescence : toucher une ligne la sélectionne, la retoucher déplie/replie
     if (newTouch && tx < kLeftW && ty >= kRowsY && ty < kScreenH - kFooterH) {
         int ri = m_scroll + (ty - kRowsY) / kRowH;
@@ -293,12 +384,12 @@ void UI::fill(int x, int y, int w, int h, SDL_Color c) {
 void UI::drawHeader(Tree* tree) {
     fill(0, 0, kScreenW, kHeaderH, colors::panel);
     g_font.draw("NXTree", 20, 14, 30, colors::text);
-    g_font.draw("sdmc:/", 150, 22, 20, colors::dim);
+    if (tree) drawTabs();
 
     if (tree && tree->totalSpace > 0) {
         uint64_t used = tree->totalSpace - tree->freeSpace;
         char buf[160];
-        snprintf(buf, sizeof(buf), "Utilisé %s  ·  Libre %s  ·  Total %s", formatSize(used).c_str(),
+        snprintf(buf, sizeof(buf), "sdmc:/  ·  Utilisé %s  ·  Libre %s  ·  Total %s", formatSize(used).c_str(),
                  formatSize(tree->freeSpace).c_str(), formatSize(tree->totalSpace).c_str());
         g_font.draw(buf, kScreenW - 20, 8, 20, colors::text, 2);
 
@@ -312,6 +403,18 @@ void UI::drawHeader(Tree* tree) {
     if (m_applet)
         g_font.draw("Mode applet : mémoire limitée (lancez via un jeu en maintenant R)", 270, 38, 16,
                     colors::warning);
+}
+
+// Onglets dans la barre du haut : l'onglet actif est souligné
+void UI::drawTabs() {
+    int x = 160;
+    for (int i = 0; i < (int)Tab::Count; i++) {
+        bool active = i == (int)m_tab;
+        int w = g_font.draw(kTabNames[i], x, 9, 18, active ? colors::text : colors::dim);
+        if (active) fill(x, 33, w, 3, colors::accent);
+        x += w + 26;
+    }
+    g_font.draw("L / R", x, 11, 15, colors::dim);
 }
 
 void UI::drawFooter(const std::string& left, const char* hint) {
@@ -409,12 +512,13 @@ void UI::drawMapPanel(Tree& tree) {
     fill(kRightX, kHeaderH, kScreenW - kRightX, kColHeaderH, {44, 44, 52, 255});
     const uint32_t zr = m_map.root();
     std::string title = zr == 0 ? std::string("Treemap : sdmc:/") : "Treemap : " + tree.path(zr);
+    if (m_tab == Tab::Extensions && !m_exts.empty()) title += "   —   " + m_exts[m_extSel].label + " en surbrillance";
     const char* hint = zr == 0 ? "Y zoomer" : "Y zoomer / dézoomer";
     int hintW = g_font.width(hint, 15);
     g_font.draw(hint, kScreenW - 10, kHeaderH + 4, 15, colors::dim, 2);
     g_font.draw(title, kRightX + 10, kHeaderH + 4, 15, colors::text, 0, kScreenW - kRightX - hintW - 40);
 
-    m_map.draw(tree, selectedNode());
+    m_map.draw(tree, m_tab == Tab::Browser ? selectedNode() : kNoNode);
 
     // Curseur du stick droit (croix)
     if (m_cursorVisible) {
@@ -430,6 +534,23 @@ void UI::drawMapPanel(Tree& tree) {
 void UI::drawBrowser(Tree& tree, Scanner& sc) {
     drawHeader(&tree);
     if (tree.empty() || m_rows.empty()) return;
+    if (m_tab == Tab::Games) {
+        drawGamesPlaceholder();
+        return;
+    }
+    if (m_tab == Tab::Extensions) {
+        drawExtPanel(tree);
+        drawMapPanel(tree);
+        if (!m_exts.empty()) {
+            const ExtStat& e = m_exts[m_extSel];
+            uint64_t total = tree.root().size;
+            std::string left = e.label + "   —   " + formatSize(e.size) + "  ·  " + formatCount(e.files) +
+                               " fichiers  ·  " + formatPct(total ? (double)e.size * 100.0 / (double)total : 0.0);
+            drawFooter(left, "L/R onglet  ZL/ZR page  Y zoom  stick D curseur  X rescanner  + quitter");
+        }
+        return;
+    }
+
     drawTreePanel(tree);
     drawMapPanel(tree);
 
@@ -438,7 +559,68 @@ void UI::drawBrowser(Tree& tree, Scanner& sc) {
     const Node& n = tree.nodes[sel];
     std::string left = (sel == 0 ? std::string("/") : tree.path(sel)) + "   —   " + formatSize(n.size);
     if (n.isDir) left += "  ·  " + formatCount(n.files) + " fichiers";
-    drawFooter(left, "A déplier  B parent  Y zoom  stick D curseur  X rescanner  + quitter");
+    drawFooter(left, "L/R onglet  A déplier  B parent  Y zoom  stick D curseur  X rescanner  + quitter");
+}
+
+// Onglet Extensions : liste triée par taille totale, avec la couleur de la treemap
+void UI::drawExtPanel(Tree& tree) {
+    fill(0, kHeaderH, kLeftW, kColHeaderH, {44, 44, 52, 255});
+    const int hy = kHeaderH + 4;
+    g_font.draw("Extension", kExtLabel, hy, 15, colors::dim);
+    g_font.draw("% total", kExtPctR, hy, 15, colors::dim, 2);
+    g_font.draw("Taille", kExtSizeR, hy, 15, colors::dim, 2);
+    g_font.draw("Allouée", kExtAllocR, hy, 15, colors::dim, 2);
+    g_font.draw("Fichiers", kExtFilesR, hy, 15, colors::dim, 2);
+
+    SDL_Rect clip{0, kRowsY, kLeftW, kScreenH - kFooterH - kRowsY};
+    SDL_RenderSetClipRect(m_r, &clip);
+
+    const uint64_t total = tree.root().size;
+    const int vis = visibleRows();
+    for (int i = 0; i < vis + 1 && m_extScroll + i < (int)m_exts.size(); i++) {
+        const int ri = m_extScroll + i;
+        const ExtStat& e = m_exts[ri];
+        const int y = kRowsY + i * kRowH;
+        const int ty = y + 3;
+
+        if (ri == m_extSel) fill(0, y, kLeftW, kRowH, colors::select);
+        else if (ri % 2) fill(0, y, kLeftW, kRowH, colors::rowAlt);
+
+        // Pastille de couleur (bordée de noir pour rester visible sur la sélection)
+        fill(kExtSwatch - 1, y + 4, 16, 16, {0, 0, 0, 255});
+        fill(kExtSwatch, y + 5, 14, 14, e.color);
+
+        g_font.draw(e.label, kExtLabel, ty, kRowFont, colors::text, 0, kExtLabelEnd - kExtLabel);
+
+        double pct = total ? (double)e.size * 100.0 / (double)total : 0.0;
+        fill(kExtBar, y + 7, kExtBarW, 10, colors::track);
+        fill(kExtBar, y + 7, (int)(pct * kExtBarW / 100.0 + 0.5), 10, e.color);
+        g_font.draw(formatPct(pct), kExtPctR, ty, kRowFont - 1, colors::text, 2);
+
+        g_font.draw(formatSize(e.size), kExtSizeR, ty, kRowFont, colors::text, 2);
+        g_font.draw(formatSize(e.alloc), kExtAllocR, ty, kRowFont, colors::dim, 2);
+        g_font.draw(formatCount(e.files), kExtFilesR, ty, kRowFont, colors::text, 2);
+    }
+    SDL_RenderSetClipRect(m_r, nullptr);
+
+    // Barre de défilement
+    if ((int)m_exts.size() > vis) {
+        const int sy = kRowsY, sh = kScreenH - kFooterH - kRowsY;
+        int th = sh * vis / (int)m_exts.size();
+        if (th < 20) th = 20;
+        int tyb = sy + (sh - th) * m_extScroll / ((int)m_exts.size() - vis);
+        fill(kLeftW - 6, sy, 4, sh, colors::rowAlt);
+        fill(kLeftW - 6, tyb, 4, th, colors::dim);
+    }
+
+    fill(kLeftW, kHeaderH, 4, kScreenH - kHeaderH - kFooterH, colors::panel);
+}
+
+// Onglet Jeux installés : disponible à l'étape 6
+void UI::drawGamesPlaceholder() {
+    g_font.draw("Jeux installés", kScreenW / 2, 280, 32, colors::text, 1);
+    g_font.draw("Cet onglet arrive à l'étape 6.", kScreenW / 2, 340, 20, colors::dim, 1);
+    drawFooter("", "L/R onglet  X rescanner  + quitter");
 }
 
 void UI::drawScanProgress(Scanner& sc) {
