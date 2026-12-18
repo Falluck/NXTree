@@ -1,4 +1,4 @@
-// i18n.cpp — Table des traductions et détection de la langue de la console
+// i18n.cpp — Translation table and detection of the console language
 #include "i18n.h"
 
 #include <switch.h>
@@ -8,13 +8,13 @@
 
 static Lang g_lang = Lang::En;
 
-// Table [identifiant][langue], générée depuis strings.inc
+// [identifier][language] table, generated from strings.inc
 static const char* const kTable[][(int)Lang::Count] = {
 #define X(id, en, fr, ru) {en, fr, ru},
 #include "strings.inc"
 #undef X
 };
-static_assert(sizeof(kTable) / sizeof(kTable[0]) == (size_t)Str::Count, "table de traductions incomplète");
+static_assert(sizeof(kTable) / sizeof(kTable[0]) == (size_t)Str::Count, "incomplete translation table");
 
 void i18nSetLang(Lang lang) {
     if ((int)lang >= 0 && lang < Lang::Count) g_lang = lang;

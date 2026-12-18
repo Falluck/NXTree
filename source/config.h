@@ -1,4 +1,4 @@
-// config.h — Fichier de configuration NXTree.ini, placé à côté du .nro
+// config.h — NXTree.ini configuration file, stored next to the .nro
 #pragma once
 
 #include <string>
@@ -11,12 +11,12 @@ struct Config {
     LangSetting language = LangSetting::Auto;
 };
 
-// Détermine l'emplacement du fichier (dossier du .nro d'après argv[0]), puis le lit.
-// S'il n'existe pas, il est créé avec les valeurs par défaut.
+// Determines the file location (folder of the .nro from argv[0]), then reads it.
+// If it does not exist, it is created with the default values.
 void configInit(int argc, char** argv);
 bool configSave();
 Config& config();
 const std::string& configPath();
 
-// Langue effective d'un réglage (Auto : langue de la console, anglais par défaut).
+// Effective language of a setting (Auto: console language, English by default).
 Lang resolveLanguage(LangSetting setting);

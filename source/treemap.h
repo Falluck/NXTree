@@ -1,4 +1,4 @@
-// treemap.h — Treemap « squarified » (Bruls, Huizing, van Wijk) et couleurs par extension
+// treemap.h — "Squarified" treemap (Bruls, Huizing, van Wijk) and colors per extension
 #pragma once
 
 #include <SDL2/SDL.h>
@@ -11,63 +11,63 @@
 
 class Titles;
 
-// Extension d'un nom de fichier en minuscules, sans le point ("" si aucune).
+// Extension of a file name in lowercase, without the dot ("" if none).
 std::string fileExtension(const char* name);
-// Couleur associée à une extension (palette fixe, puis couleur dérivée d'un hachage).
+// Color associated with an extension (fixed palette, then a color derived from a hash).
 SDL_Color extensionColor(const std::string& ext);
-// Couleur des fichiers situés dans un dossier Nintendo/Contents (jeux installés sur la SD).
+// Color of the files located in a Nintendo/Contents folder (games installed on the SD card).
 SDL_Color contentsColor();
-// Vrai si le nœud est un dossier Nintendo/Contents (racine ou emuMMC) ou l'un de ses descendants.
+// True if the node is a Nintendo/Contents folder (root or emuMMC) or one of its descendants.
 bool isUnderContents(const Tree& tree, uint32_t node);
 
-// Disposition squarified générique : `sizes` triées par ordre décroissant ; `out` reçoit un
-// rectangle par taille (largeur nulle si l'élément est trop petit pour être placé).
+// Generic squarified layout: `sizes` sorted in decreasing order; `out` receives one
+// rectangle per size (zero width if the item is too small to be placed).
 void squarifyRects(const std::vector<double>& sizes, float x, float y, float w, float h,
                    std::vector<SDL_FRect>& out);
 
 class Treemap {
 public:
-    // Jeux installés : permet de colorer les .nca par jeu (facultatif).
+    // Installed games: allows .nca files to be colored per game (optional).
     void setTitles(const Titles* titles) { m_titles = titles; }
 
-    // Zone d'affichage à l'écran.
+    // Display area on screen.
     void init(SDL_Renderer* r, SDL_Rect area);
     void destroy();
 
-    // Calcule la disposition pour le sous-arbre `root` et la dessine dans la texture cache.
+    // Computes the layout for the `root` subtree and draws it into the cached texture.
     void setRoot(Tree& tree, uint32_t root);
     uint32_t root() const { return m_root; }
 
-    // Dessine la texture puis la surbrillance du nœud sélectionné (kNoNode : aucune).
+    // Draws the texture then the highlight of the selected node (kNoNode: none).
     void draw(const Tree& tree, uint32_t selected);
 
-    // Surligne tous les fichiers d'une extension (clé de extensions.h) ; "" pour désactiver.
+    // Highlights all files of an extension (key from extensions.h); "" to disable.
     void setHighlight(const Tree& tree, const std::string& key, bool enabled);
 
-    // Nœud le plus profond sous le point (coordonnées écran), ou kNoNode.
+    // Deepest node under the point (screen coordinates), or kNoNode.
     uint32_t hitTest(int x, int y) const;
 
     const SDL_Rect& area() const { return m_area; }
 
 private:
-    // Coefficients de la surface « coussin » (van Wijk & van de Wetering) :
-    // z(x, y) = x2·x² + x1·x + y2·y² + y1·y, accumulés à chaque niveau d'imbrication.
+    // Coefficients of the "cushion" surface (van Wijk & van de Wetering):
+    // z(x, y) = x2·x² + x1·x + y2·y² + y1·y, accumulated at each nesting level.
     struct Cushion {
         float x1 = 0, x2 = 0, y1 = 0, y2 = 0;
     };
 
     struct Rect {
-        float x, y, w, h;   // relatif à la zone
+        float x, y, w, h;   // relative to the area
         Cushion cushion;
         uint32_t node;
-        uint8_t contents;   // dans /Nintendo/Contents
+        uint8_t contents;   // in /Nintendo/Contents
     };
 
-    // Paramètres communs de la disposition récursive
+    // Common parameters of the recursive layout
     struct LayoutCtx {
-        bool contents;   // sous /Nintendo/Contents
-        Cushion cushion; // surface héritée du parent
-        float height;    // hauteur de la bosse à ce niveau
+        bool contents;   // under /Nintendo/Contents
+        Cushion cushion; // surface inherited from the parent
+        float height;    // bump height at this level
     };
 
     void layoutNode(const Tree& tree, uint32_t node, float x, float y, float w, float h, LayoutCtx ctx);
@@ -81,15 +81,15 @@ private:
 
     std::string m_hlKey;
     bool m_hlEnabled = false;
-    std::vector<SDL_Rect> m_hl;     // rectangles écran des fichiers surlignés
+    std::vector<SDL_Rect> m_hl;     // screen rectangles of the highlighted files
 
-    std::vector<uint32_t> m_pixels; // image de la treemap (ARGB8888), envoyée dans m_tex
+    std::vector<uint32_t> m_pixels; // treemap image (ARGB8888), uploaded to m_tex
 
     const Titles* m_titles = nullptr;
     SDL_Renderer* m_r = nullptr;
     SDL_Rect m_area{};
     SDL_Texture* m_tex = nullptr;
     uint32_t m_root = 0;
-    std::vector<Rect> m_rects;                       // parents avant enfants (ordre de dessin)
-    std::unordered_map<uint32_t, uint32_t> m_index;  // nœud -> index dans m_rects
+    std::vector<Rect> m_rects;                       // parents before children (drawing order)
+    std::unordered_map<uint32_t, uint32_t> m_index;  // node -> index in m_rects
 };

@@ -1,4 +1,4 @@
-// main.cpp — NXTree : point d'entrée, initialisation des services et boucle principale.
+// main.cpp — NXTree: entry point, service initialization and main loop.
 #include <switch.h>
 #include <SDL2/SDL.h>
 #include <cstdio>
@@ -11,8 +11,8 @@
 #include "tree.h"
 #include "ui.h"
 
-// Affiche une erreur fatale via la console texte de libnx (sans SDL),
-// puis attend que l'utilisateur appuie sur + pour quitter.
+// Shows a fatal error through the libnx text console (without SDL),
+// then waits for the user to press + to exit.
 static void showFatalError(const char* what, Result rc) {
     consoleInit(nullptr);
     PadState pad;
@@ -31,17 +31,17 @@ static void showFatalError(const char* what, Result rc) {
 }
 
 int main(int argc, char** argv) {
-    // --- Configuration (NXTree.ini à côté du .nro) et langue ---
+    // --- Configuration (NXTree.ini next to the .nro) and language ---
     configInit(argc, argv);
-    i18nSetLang(resolveLanguage(config().language)); // affiné après le chargement de la police
+    i18nSetLang(resolveLanguage(config().language)); // refined once the font is loaded
 
-    // --- Entrées : manette (mode portable ou Joy-Con/Pro Controller n°1) ---
+    // --- Input: controller (handheld mode or Joy-Con/Pro Controller #1) ---
     padConfigureInput(1, HidNpadStyleSet_NpadStandard);
     PadState pad;
     padInitializeDefault(&pad);
     hidInitializeTouchScreen();
 
-    // --- SDL2 (vidéo uniquement : les entrées passent par libnx) ---
+    // --- SDL2 (video only: input goes through libnx) ---
     if (SDL_Init(SDL_INIT_VIDEO) != 0) {
         showFatalError(tr(Str::FATAL_SDL_INIT), MAKERESULT(Module_HomebrewAbi, 10));
         return 1;
@@ -60,7 +60,7 @@ int main(int argc, char** argv) {
     }
     SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_BLEND);
 
-    // --- Police système (service pl) ---
+    // --- System font (pl service) ---
     Result rc = g_font.init(renderer);
     if (R_FAILED(rc)) {
         g_font.exit();
@@ -71,16 +71,16 @@ int main(int argc, char** argv) {
         return 1;
     }
 
-    applyLanguageSetting(); // vérifie que la police couvre la langue choisie
+    applyLanguageSetting(); // checks that the font covers the selected language
 
-    // Mode de lancement : applet (Album) = peu de RAM disponible
+    // Launch mode: applet (Album) = little RAM available
     AppletType at = appletGetAppletType();
     bool appletMode = (at != AppletType_Application && at != AppletType_SystemApplication);
 
     UI ui;
     ui.init(renderer, appletMode);
 
-    // Jeux installés : chargés en parallèle du scan
+    // Installed games: loaded in parallel with the scan
     Titles titles;
     titles.start();
     ui.setTitles(&titles);
@@ -88,16 +88,16 @@ int main(int argc, char** argv) {
 
     Tree tree;
     Scanner scanner;
-    scanner.start(&tree); // le scan démarre dès le lancement
+    scanner.start(&tree); // the scan starts right away
     ScanState prevState = scanner.state();
 
-    // --- Boucle principale ---
+    // --- Main loop ---
     while (appletMainLoop()) {
         padUpdate(&pad);
         u64 down = padGetButtonsDown(&pad);
         u64 held = padGetButtons(&pad);
         if (down & HidNpadButton_Plus) break;
-        // Fenêtre d'avertissement ouverte : elle consomme les entrées (le scan continue derrière)
+        // Warning window open: it consumes the input (the scan keeps running behind it)
         const bool blocked = ui.handleNotice(down);
         if (blocked) down = held = 0;
 
@@ -151,14 +151,14 @@ int main(int argc, char** argv) {
         SDL_RenderPresent(renderer);
     }
 
-    // Arrêt propre du scan en cours avant de libérer quoi que ce soit
+    // Cleanly stops the running scan before freeing anything
     scanner.cancel();
     scanner.join();
     tree.clear();
 
-    // --- Nettoyage ---
+    // --- Cleanup ---
     ui.exit();
-    titles.exit(); // libère les icônes avant la destruction du rendu
+    titles.exit(); // frees the icons before the renderer is destroyed
     g_font.exit();
     SDL_DestroyRenderer(renderer);
     SDL_DestroyWindow(window);

@@ -1,4 +1,4 @@
-// extensions.cpp — Agrégation des tailles par extension
+// extensions.cpp — Size aggregation per extension
 #include "extensions.h"
 
 #include <algorithm>
@@ -19,8 +19,8 @@ std::vector<ExtStat> computeExtensions(const Tree& tree) {
     const uint32_t count = (uint32_t)tree.nodes.size();
     if (count == 0) return out;
 
-    // Indicateur « sous Nintendo/Contents » propagé en un seul passage :
-    // un parent a toujours un index inférieur à ses enfants.
+    // "Under Nintendo/Contents" flag propagated in a single pass:
+    // a parent always has a lower index than its children.
     std::vector<uint8_t> contents(count, 0);
     std::unordered_map<std::string, size_t> index;
 

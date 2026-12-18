@@ -1,4 +1,4 @@
-// deleter.cpp — Suppression (seule écriture effectuée par NXTree, toujours après confirmation)
+// deleter.cpp — Deletion (the only write NXTree performs, always after confirmation)
 #include "deleter.h"
 
 #include <cstring>
@@ -9,30 +9,30 @@
 static constexpr size_t kThreadStack = 64 * 1024;
 
 // =====================================================================
-// Protection des chemins critiques (comparaisons insensibles à la casse : FAT/exFAT)
+// Protection of critical paths (case-insensitive comparisons: FAT/exFAT)
 // =====================================================================
 
-// Ni le dossier ni son contenu ne peuvent être supprimés
+// Neither the folder nor its contents can be deleted
 static const char* const kProtectedTrees[] = {
-    "/Nintendo",       // jeux, sauvegardes et données de la console sur la SD
+    "/Nintendo",       // games, save data and console data on the SD card
     "/emuMMC",         // emuNAND
-    "/bootloader",     // hekate : configuration et payloads
-    "/switch/NXTree",  // NXTree lui-même
+    "/bootloader",     // hekate: configuration and payloads
+    "/switch/NXTree",  // NXTree itself
 };
 
-// Le dossier lui-même est protégé, mais son contenu peut être supprimé
+// The folder itself is protected, but its contents can be deleted
 static const char* const kProtectedDirs[] = {
     "/", "/atmosphere", "/atmosphere/contents", "/switch",
 };
 
-// Fichiers indispensables au démarrage du CFW
+// Files required to boot the CFW
 static const char* const kProtectedFiles[] = {
     "/payload.bin",          "/boot.dat",          "/boot.ini",
     "/hbmenu.nro",           "/atmosphere/package3", "/atmosphere/stratosphere.romfs",
     "/atmosphere/hbl.nsp",   "/atmosphere/fusee.bin", "/atmosphere/fusee-secondary.bin",
 };
 
-// Vrai si `path` est égal à `base` ou se trouve dessous
+// True if `path` equals `base` or is located below it
 static bool isUnder(const std::string& path, const char* base) {
     size_t n = strlen(base);
     if (path.size() < n || strncasecmp(path.c_str(), base, n) != 0) return false;
@@ -40,9 +40,9 @@ static bool isUnder(const std::string& path, const char* base) {
 }
 
 const char* deleteProtectionReason(const std::string& path, bool isDir) {
-    // Exception : les captures et vidéos de l'Album peuvent être supprimées (le dossier
-    // Album lui-même reste protégé). L'Album de la console peut garder des miniatures
-    // fantômes jusqu'au prochain redémarrage.
+    // Exception: Album screenshots and videos can be deleted (the Album folder
+    // itself stays protected). The console's Album may keep ghost thumbnails
+    // until the next reboot.
     if (isUnder(path, "/Nintendo/Album")) {
         if (isDir && strcasecmp(path.c_str(), "/Nintendo/Album") == 0)
             return tr(Str::PROT_SYSDIR);
@@ -67,14 +67,14 @@ const char* deleteProtectionReason(const std::string& path, bool isDir) {
 }
 
 // =====================================================================
-// Thread de suppression
+// Deletion thread
 // =====================================================================
 bool Deleter::start(const std::string& path, bool isDir) {
     if (m_threadActive) {
         if (state() == DeleteState::Running) return false;
         join();
     }
-    // Dernier filet de sécurité : la protection est revérifiée ici
+    // Last safety net: the protection is checked again here
     if (deleteProtectionReason(path, isDir)) return false;
 
     m_path = path;
@@ -143,7 +143,7 @@ void Deleter::run() {
     Result rc = fsOpenSdCardFileSystem(&fs);
     if (R_SUCCEEDED(rc)) {
         if (m_appId) {
-            // Jeu : le système supprime lui-même ses contenus et met à jour ses registres
+            // Game: the system deletes its contents itself and updates its records
             rc = m_archive ? nsDeleteApplicationEntity(m_appId) : nsDeleteApplicationCompletely(m_appId);
         } else {
             rc = m_isDir ? fsFsDeleteDirectoryRecursively(&fs, m_path.c_str()) : fsFsDeleteFile(&fs, m_path.c_str());
