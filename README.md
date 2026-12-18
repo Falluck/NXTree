@@ -1,160 +1,162 @@
 # NXTree
 
-Analyseur d'espace disque façon **WizTree** pour Nintendo Switch (homebrew `.nro`).
+A **WizTree**-style disk space analyzer for the Nintendo Switch (homebrew `.nro`).
 
-NXTree parcourt la carte SD, affiche son contenu sous forme d'arborescence triée par taille
-et de **treemap** (carte proportionnelle avec effet coussin), regroupe l'espace par extension
-et liste les jeux installés sur la NAND et la SD.
+NXTree scans the SD card, shows its contents as a size-sorted tree and as a **treemap**
+(proportional map with a cushion effect), groups used space by extension and lists the games
+installed on the NAND and the SD card.
 
-> NXTree n'écrit rien sur la SD ou la NAND, sauf son fichier de configuration `NXTree.ini` et
-> les **suppressions** lancées volontairement depuis le menu (touche `-`) et confirmées.
+> NXTree writes nothing to the SD card or the NAND, except its configuration file `NXTree.ini`
+> and the **deletions** you deliberately start from the menu (`-` button) and confirm.
 
-## Fonctionnalités
+## Features
 
-- **Scan rapide** de la SD avec l'API native du système de fichiers (`fsDirRead` par lots),
-  dans un thread séparé : progression en direct, annulation avec B.
-- **Arborescence** : Nom, % du parent, Taille, Taille allouée, Fichiers, Dossiers ; dossiers
-  dépliables, triés par taille décroissante.
-- **Treemap squarified** avec ombrage « coussin » (van Wijk & van de Wetering), couleur par
-  extension, sélection synchronisée avec l'arborescence, zoom, curseur au stick droit et
-  sélection tactile.
-- **Onglet Extensions** : espace occupé par type de fichier, avec surbrillance dans la treemap.
-- **Onglet Jeux installés** : taille par jeu (jeu de base, mise à jour, DLC) sur la NAND et la
-  SD, avec icônes et mini-treemap. Dans la treemap principale, les fichiers `.nca` prennent la
-  couleur de leur jeu et l'arborescence affiche le nom du jeu.
-- **Suppression** d'un fichier ou d'un dossier depuis le menu contextuel (touche `-`), avec
-  confirmation obligatoire (« Annuler » sélectionné par défaut). L'arborescence, la treemap, les
-  extensions et l'espace libre sont mis à jour sans nouveau scan.
-- **Suppression ou archivage d'un jeu** via le système (service `ns`), exactement comme
-  Paramètres > Gestion des données : jeu de base, mises à jour et DLC, sur la NAND et la SD ;
-  les sauvegardes sont conservées. Disponible dans l'onglet Jeux installés et sur les `.nca`
-  d'un jeu dans l'arborescence.
-- **Taille allouée** : chaque fichier est arrondi à la taille de cluster (128 Kio par défaut,
-  modifiable depuis le menu car l'API ne la fournit pas).
-- **Trois langues** : anglais, français et russe. Par défaut, la langue de la console est
-  utilisée (français ou russe), sinon l'anglais. Modifiable depuis le menu (touche `-`).
-- **Garde-fou mémoire** : si la mémoire manque (mode applet), le scan s'arrête proprement et le
-  résultat partiel est signalé.
+- **Fast scan** of the SD card using the native file system API (batched `fsDirRead`),
+  in a separate thread: live progress, cancel with B.
+- **Tree view**: Name, % of parent, Size, Allocated size, Files, Folders; expandable folders
+  sorted by decreasing size.
+- **Squarified treemap** with "cushion" shading (van Wijk & van de Wetering), colors per
+  extension, selection synchronized with the tree, zoom, right-stick cursor and touch
+  selection.
+- **Extensions tab**: space used per file type, highlighted in the treemap.
+- **Installed games tab**: size per game (base game, update, DLC) on the NAND and the SD card,
+  with icons and a mini-treemap. In the main treemap, `.nca` files take the color of their
+  game and the tree shows the game name.
+- **Deletion** of a file or folder from the context menu (`-` button), with mandatory
+  confirmation ("Cancel" selected by default). The tree, treemap, extensions and free space
+  are updated without a new scan.
+- **Game deletion or archiving** through the system (`ns` service), exactly like
+  System Settings > Data Management: base game, updates and DLC, on the NAND and the SD card;
+  save data is kept. Available in the Installed games tab and on a game's `.nca` files in the
+  tree.
+- **Allocated size**: each file is rounded up to the cluster size (128 KiB by default,
+  adjustable from the menu since the API does not report it).
+- **Three languages**: English, French and Russian. By default, the console language is used
+  (French or Russian), English otherwise. Can be changed from the menu (`-` button).
+- **Memory safeguard**: if memory runs low (applet mode), the scan stops cleanly and the
+  partial result is flagged.
 
-## Commandes
+## Controls
 
-| Bouton | Action |
+| Button | Action |
 |---|---|
-| Croix / stick gauche | Naviguer dans la liste (maintenir pour défiler) |
-| A | Déplier / replier un dossier |
-| Droite / Gauche | Déplier (ou descendre) / replier (ou remonter) |
-| B | Remonter au parent · annuler le scan |
-| Y | Zoomer la treemap sur le dossier sélectionné (de nouveau : dézoomer) |
-| X | Relancer le scan |
-| L / R | Changer d'onglet (Arborescence, Extensions, Jeux installés) |
-| ZL / ZR | Page précédente / suivante |
-| Stick droit | Curseur dans la treemap (sélectionne l'élément survolé) |
-| Écran tactile | Toucher un rectangle ou une ligne pour le sélectionner |
-| - | Menu : supprimer (fichier, dossier ou jeu), archiver un jeu, zoomer, taille de cluster, langue |
-| + | Quitter |
+| D-pad / left stick | Navigate the list (hold to scroll) |
+| A | Expand / collapse a folder |
+| Right / Left | Expand (or go down) / collapse (or go up) |
+| B | Go up to the parent · cancel the scan |
+| Y | Zoom the treemap into the selected folder (again: zoom out) |
+| X | Rescan |
+| L / R | Switch tab (Tree, Extensions, Installed games) |
+| ZL / ZR | Previous / next page |
+| Right stick | Treemap cursor (selects the hovered item) |
+| Touch screen | Touch a rectangle or a row to select it |
+| - | Menu: delete (file, folder or game), archive a game, zoom, cluster size, language |
+| + | Exit |
 
-## Langue et configuration
+## Language and configuration
 
-Au premier lancement, NXTree crée `NXTree.ini` à côté du `.nro`
-(par défaut `sdmc:/switch/NXTree/NXTree.ini`) :
+On first launch, NXTree creates `NXTree.ini` next to the `.nro`
+(by default `sdmc:/switch/NXTree/NXTree.ini`):
 
 ```ini
 ; language = auto | en | fr | ru
 language=auto
 ```
 
-- `auto` : langue de la console si elle est en français ou en russe, anglais sinon.
-- `en`, `fr`, `ru` : langue imposée.
+- `auto`: console language if it is French or Russian, English otherwise.
+- `en`, `fr`, `ru`: forced language.
 
-Le choix fait dans le menu (touche `-` → Langue) est enregistré dans ce fichier.
+The choice made in the menu (`-` button → Language) is saved to this file.
 
-Les textes sont regroupés dans `source/strings.inc` (une ligne par texte, avec ses trois
-traductions) : c'est le seul fichier à modifier pour corriger une traduction.
+All UI texts live in `source/strings.inc` (one line per text, with its three translations):
+it is the only file to edit to fix a translation.
 
-## Suppression et chemins protégés
+## Deletion and protected paths
 
-La suppression est **définitive** (pas de corbeille). Pour éviter de rendre la console ou les
-jeux inutilisables, certains chemins ne peuvent pas être supprimés :
+Deletion is **permanent** (there is no recycle bin). To avoid making the console or the games
+unusable, some paths cannot be deleted:
 
-| Protection | Chemins |
+| Protection | Paths |
 |---|---|
-| Dossier et tout son contenu | `/Nintendo` (jeux et données : à gérer depuis les Paramètres), `/emuMMC`, `/bootloader`, `/switch/NXTree` |
-| Dossier seul (contenu supprimable) | `/`, `/atmosphere`, `/atmosphere/contents`, `/switch`, `/Nintendo/Album` |
-| Fichiers de démarrage | `payload.bin`, `boot.dat`, `boot.ini`, `hbmenu.nro`, `atmosphere/package3`, `atmosphere/stratosphere.romfs`, `atmosphere/hbl.nsp`, `atmosphere/fusee*.bin` |
+| Folder and all its contents | `/Nintendo` (games and data: manage them from System Settings), `/emuMMC`, `/bootloader`, `/switch/NXTree` |
+| Folder only (contents can be deleted) | `/`, `/atmosphere`, `/atmosphere/contents`, `/switch`, `/Nintendo/Album` |
+| Boot files | `payload.bin`, `boot.dat`, `boot.ini`, `hbmenu.nro`, `atmosphere/package3`, `atmosphere/stratosphere.romfs`, `atmosphere/hbl.nsp`, `atmosphere/fusee*.bin` |
 
-Seul le contenu de `/Nintendo/Album` (captures et vidéos) peut être supprimé directement ;
-l'Album de la console peut afficher des miniatures fantômes jusqu'au prochain redémarrage.
+Only the contents of `/Nintendo/Album` (screenshots and videos) can be deleted directly;
+the console's Album may show ghost thumbnails until the next reboot.
 
-Les autres fichiers de `/Nintendo` ne sont jamais effacés directement : la console garderait le jeu
-dans ses registres (jeu « corrompu », DLC et mises à jour orphelins). Pour libérer la place
-d'un jeu, utiliser **Supprimer le jeu** ou **Archiver le jeu**, qui passent par le système.
+Other files under `/Nintendo` are never erased directly: the console would keep the game in its
+records ("corrupted" game, orphaned DLC and updates). To free a game's space, use
+**Delete game** or **Archive game**, which go through the system.
 
-En cas d'échec, une partie du contenu a pu être supprimée : relancer le scan (X) pour
-retrouver un état exact.
+If a deletion fails, part of the contents may already have been deleted: rescan (X) to get an
+accurate state again.
 
 ## Installation
 
-1. Copier `NXTree.nro` dans `sdmc:/switch/NXTree/`.
-2. Lancer depuis l'Homebrew Menu, de préférence en **mode application** : maintenir **R** en
-   lançant un jeu. Depuis l'Album (mode applet), la mémoire est limitée et le scan d'une SD
-   très remplie peut être incomplet.
+1. Download `NXTree-vX.Y.Z.zip` from the [Releases](https://github.com/Falluck/SwitchTree/releases)
+   page and extract its contents **to the root of the SD card** (it creates
+   `switch/NXTree/NXTree.nro`).
+2. Launch NXTree from the Homebrew Menu, preferably in **application mode**: hold **R** while
+   starting a game. From the Album (applet mode), memory is limited and the scan of a very
+   full SD card may be incomplete.
 
-Testé sur firmware 22.1.0 avec Atmosphère.
+Tested on firmware 22.1.0 with Atmosphère.
 
-## Compilation
+## Building
 
-Prérequis : [devkitPro](https://devkitpro.org) avec les paquets `switch-dev` et
-`switch-portlibs` (SDL2, SDL2_ttf, libjpeg-turbo).
+Requirements: [devkitPro](https://devkitpro.org) with the `switch-dev` and `switch-portlibs`
+packages (SDL2, SDL2_ttf, libjpeg-turbo).
 
 ```bash
-# Depuis le terminal MSYS2 de devkitPro
+# From the devkitPro MSYS2 terminal
 make
 ```
 
-Résultat : `NXTree.nro`. Pour l'envoyer en Wi-Fi (Homebrew Menu en mode NetLoader, touche Y) :
+Output: `NXTree.nro`. To send it over Wi-Fi (Homebrew Menu in NetLoader mode, Y button):
 
 ```bash
-nxlink -s NXTree.nro   # -s redirige aussi printf vers le terminal du PC
+nxlink -s NXTree.nro   # -s also redirects printf to the PC terminal
 ```
 
-L'icône `icon.jpg` est générée par `python tools/make_icon.py` (Pillow requis).
+The `icon.jpg` icon is generated by `python tools/make_icon.py` (Pillow required).
 
 ## Architecture
 
 ```
 source/
-├── main.cpp        boucle principale, initialisation et libération des services
-├── scanner.*       parcours itératif de la SD dans un thread (fsFsOpenDirectory / fsDirRead)
-├── tree.*          arbre compact : nœuds indexés, enfants en blocs contigus, pool de chaînes
-├── treemap.*       disposition squarified, ombrage coussin, couleurs par extension
-├── extensions.*    statistiques par extension
-├── titles.*        jeux installés (ns, ncm), icônes décodées par turbojpeg
-├── deleter.*       suppression dans un thread et règles de protection des chemins
-├── ui.*            onglets, panneaux, barres d'état, entrées (manette, stick, tactile)
-├── font.*          police système (service pl) et cache de textes
-├── i18n.*          langue courante, détection de la langue de la console, formats numériques
-├── strings.inc     textes de l'interface en anglais, français et russe
-└── config.*        lecture / écriture de NXTree.ini
+├── main.cpp        main loop, service initialization and cleanup
+├── scanner.*       iterative SD card traversal in a thread (fsFsOpenDirectory / fsDirRead)
+├── tree.*          compact tree: indexed nodes, children in contiguous blocks, string pool
+├── treemap.*       squarified layout, cushion shading, colors per extension
+├── extensions.*    statistics per extension
+├── titles.*        installed games (ns, ncm), icons decoded by turbojpeg
+├── deleter.*       deletion in a thread and path protection rules
+├── ui.*            tabs, panels, status bars, input (controller, stick, touch)
+├── font.*          system font (pl service) and text cache
+├── i18n.*          current language, console language detection, number formats
+├── strings.inc     UI texts in English, French and Russian
+└── config.*        reading / writing NXTree.ini
 ```
 
-Points notables :
+Notable points:
 
-- L'arbre stocke ~48 octets par élément : des centaines de milliers de fichiers tiennent en
-  quelques dizaines de Mio. Les enfants d'un dossier sont contigus et toujours placés après
-  leur parent, ce qui permet de remonter les tailles en un seul passage.
-- La treemap est calculée une seule fois par disposition (fin de scan, zoom) dans une image en
-  mémoire, puis affichée comme texture.
-- La taille occupée par jeu s'appuie sur la structure `ApplicationOccupiedSize` documentée par
-  switchbrew (opaque dans libnx).
+- The tree stores ~48 bytes per item: hundreds of thousands of files fit in a few tens of MiB.
+  A folder's children are contiguous and always placed after their parent, which allows
+  sizes to be propagated in a single pass.
+- The treemap is computed only once per layout (end of scan, zoom) into an in-memory image,
+  then displayed as a texture.
+- The occupied size per game relies on the `ApplicationOccupiedSize` structure documented by
+  switchbrew (opaque in libnx).
 
-## Avancement
+## Progress
 
-- [x] Étape 1 — Squelette (SDL2 + police système)
-- [x] Étape 2 — Scanner de la SD
-- [x] Étape 3 — Panneau arborescence
-- [x] Étape 4 — Treemap
-- [x] Étape 5 — Onglet Extensions
-- [x] Étape 6 — Onglet Jeux installés
-- [x] Étape 7 — Finitions
-- [x] Suppression depuis le menu contextuel
-- [x] Traduction anglais / français / russe
+- [x] Step 1 — Skeleton (SDL2 + system font)
+- [x] Step 2 — SD card scanner
+- [x] Step 3 — Tree panel
+- [x] Step 4 — Treemap
+- [x] Step 5 — Extensions tab
+- [x] Step 6 — Installed games tab
+- [x] Step 7 — Finishing touches
+- [x] Deletion from the context menu
+- [x] English / French / Russian translation
