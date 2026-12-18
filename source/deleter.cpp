@@ -1,4 +1,4 @@
-// deleter.cpp — Deletion (the only write NXTree performs, always after confirmation)
+// deleter.cpp — Deletion (along with NXTree.ini, the only write NXTree performs; always confirmed)
 #include "deleter.h"
 
 #include <cstring>
