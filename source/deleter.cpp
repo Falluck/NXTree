@@ -38,6 +38,15 @@ static bool isUnder(const std::string& path, const char* base) {
 }
 
 const char* deleteProtectionReason(const std::string& path, bool isDir) {
+    // Exception : les captures et vidéos de l'Album peuvent être supprimées (le dossier
+    // Album lui-même reste protégé). L'Album de la console peut garder des miniatures
+    // fantômes jusqu'au prochain redémarrage.
+    if (isUnder(path, "/Nintendo/Album")) {
+        if (isDir && strcasecmp(path.c_str(), "/Nintendo/Album") == 0)
+            return "Dossier système : seul son contenu peut être supprimé.";
+        return nullptr;
+    }
+
     for (const char* t : kProtectedTrees)
         if (isUnder(path, t)) {
             if (isUnder(path, "/Nintendo"))

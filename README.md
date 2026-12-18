@@ -59,10 +59,13 @@ jeux inutilisables, certains chemins ne peuvent pas être supprimés :
 | Protection | Chemins |
 |---|---|
 | Dossier et tout son contenu | `/Nintendo` (jeux et données : à gérer depuis les Paramètres), `/emuMMC`, `/bootloader`, `/switch/NXTree` |
-| Dossier seul (contenu supprimable) | `/`, `/atmosphere`, `/atmosphere/contents`, `/switch` |
+| Dossier seul (contenu supprimable) | `/`, `/atmosphere`, `/atmosphere/contents`, `/switch`, `/Nintendo/Album` |
 | Fichiers de démarrage | `payload.bin`, `boot.dat`, `boot.ini`, `hbmenu.nro`, `atmosphere/package3`, `atmosphere/stratosphere.romfs`, `atmosphere/hbl.nsp`, `atmosphere/fusee*.bin` |
 
-Les fichiers de `/Nintendo` ne sont jamais effacés directement : la console garderait le jeu
+Seul le contenu de `/Nintendo/Album` (captures et vidéos) peut être supprimé directement ;
+l'Album de la console peut afficher des miniatures fantômes jusqu'au prochain redémarrage.
+
+Les autres fichiers de `/Nintendo` ne sont jamais effacés directement : la console garderait le jeu
 dans ses registres (jeu « corrompu », DLC et mises à jour orphelins). Pour libérer la place
 d'un jeu, utiliser **Supprimer le jeu** ou **Archiver le jeu**, qui passent par le système.
 
