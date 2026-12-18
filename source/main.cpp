@@ -74,19 +74,26 @@ int main(int argc, char** argv) {
     Tree tree;
     Scanner scanner;
     scanner.start(&tree); // le scan démarre dès le lancement
+    ScanState prevState = scanner.state();
 
     // --- Boucle principale ---
     while (appletMainLoop()) {
         padUpdate(&pad);
         u64 down = padGetButtonsDown(&pad);
+        u64 held = padGetButtons(&pad);
         if (down & HidNpadButton_Plus) break;
 
         ScanState st = scanner.state();
+        if (st == ScanState::Done && prevState != ScanState::Done) ui.onScanDone(tree);
+        prevState = st;
+
         if (scanner.running()) {
             if (down & HidNpadButton_B) scanner.cancel();
         } else if (down & HidNpadButton_X) {
             scanner.start(&tree);
-            st = scanner.state();
+            st = prevState = scanner.state();
+        } else if (st == ScanState::Done) {
+            ui.handleInput(tree, down, held);
         }
 
         SDL_SetRenderDrawColor(renderer, colors::bg.r, colors::bg.g, colors::bg.b, 255);
@@ -98,7 +105,7 @@ int main(int argc, char** argv) {
                 ui.drawScanProgress(scanner);
                 break;
             case ScanState::Done:
-                ui.drawTopList(tree, scanner);
+                ui.drawBrowser(tree, scanner);
                 break;
             case ScanState::Cancelled:
                 ui.drawMessage("Scan annulé", "", colors::warning);
