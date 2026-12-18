@@ -94,7 +94,7 @@ private:
     void drawFooter(const std::string& left, const char* hint);
     void drawTreePanel(Tree& tree);
     void drawMapPanel(Tree& tree);
-    void drawTabs();
+    int drawTabs(); // retourne l'abscisse de fin des onglets
     void drawExtPanel(Tree& tree);
     void drawGamesTab();
     void drawGameDetails(const GameInfo& g, int index);

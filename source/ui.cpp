@@ -846,13 +846,20 @@ void UI::fill(int x, int y, int w, int h, SDL_Color c) {
 void UI::drawHeader(Tree* tree) {
     fill(0, 0, kScreenW, kHeaderH, colors::panel);
     g_font.draw("NXTree", 20, 14, 30, colors::text);
-    if (tree) drawTabs();
+    const int tabsEnd = tree ? drawTabs() : 150;
 
     if (tree && tree->totalSpace > 0) {
         uint64_t used = tree->totalSpace - tree->freeSpace;
-        g_font.draw(trf(Str::HDR_SPACE, formatSize(used).c_str(), formatSize(tree->freeSpace).c_str(),
-                        formatSize(tree->totalSpace).c_str()),
-                    kScreenW - 20, 8, 20, colors::text, 2);
+        const std::string space = trf(Str::HDR_SPACE, formatSize(used).c_str(), formatSize(tree->freeSpace).c_str(),
+                                      formatSize(tree->totalSpace).c_str());
+        // Les textes varient selon la langue (le russe est plus long) : on réduit la taille
+        // jusqu'à ce que l'espace disque tienne à droite des onglets sans les chevaucher.
+        const int avail = kScreenW - 20 - (tabsEnd + 24);
+        static const int sizes[] = {20, 18, 16, 15};
+        int size = 15;
+        for (int sz : sizes)
+            if (g_font.width(space, sz) <= avail) { size = sz; break; }
+        g_font.draw(space, kScreenW - 20, 8 + (20 - size) / 2, size, colors::text, 2, avail);
 
         // Jauge de remplissage
         const int gx = kScreenW - 420, gy = 40, gw = 400, gh = 12;
@@ -894,7 +901,7 @@ void UI::drawNotice() {
 }
 
 // Onglets dans la barre du haut : l'onglet actif est souligné
-void UI::drawTabs() {
+int UI::drawTabs() {
     int x = 160;
     for (int i = 0; i < (int)Tab::Count; i++) {
         bool active = i == (int)m_tab;
@@ -902,7 +909,7 @@ void UI::drawTabs() {
         if (active) fill(x, 33, w, 3, colors::accent);
         x += w + 26;
     }
-    g_font.draw("L / R", x, 11, 15, colors::dim);
+    return x + g_font.draw("L / R", x, 11, 15, colors::dim);
 }
 
 void UI::drawFooter(const std::string& left, const char* hint) {
