@@ -33,6 +33,7 @@ int main(int argc, char** argv) {
     padConfigureInput(1, HidNpadStyleSet_NpadStandard);
     PadState pad;
     padInitializeDefault(&pad);
+    hidInitializeTouchScreen();
 
     // --- SDL2 (vidéo uniquement : les entrées passent par libnx) ---
     if (SDL_Init(SDL_INIT_VIDEO) != 0) {
@@ -93,7 +94,9 @@ int main(int argc, char** argv) {
             scanner.start(&tree);
             st = prevState = scanner.state();
         } else if (st == ScanState::Done) {
-            ui.handleInput(tree, down, held);
+            HidTouchScreenState touch{};
+            hidGetTouchScreenStates(&touch, 1);
+            ui.handleInput(tree, down, held, padGetStickPos(&pad, 1), touch);
         }
 
         SDL_SetRenderDrawColor(renderer, colors::bg.r, colors::bg.g, colors::bg.b, 255);
@@ -131,6 +134,7 @@ int main(int argc, char** argv) {
     tree.clear();
 
     // --- Nettoyage ---
+    ui.exit();
     g_font.exit();
     SDL_DestroyRenderer(renderer);
     SDL_DestroyWindow(window);

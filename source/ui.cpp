@@ -2,6 +2,7 @@
 #include "ui.h"
 
 #include <cstdio>
+#include <cstdlib>
 
 #include "font.h"
 
@@ -15,6 +16,10 @@ static constexpr int kRowsY = kHeaderH + kColHeaderH + 2;
 static constexpr int kRowH = 24;
 static constexpr int kRowFont = 15;
 static constexpr int kIndent = 14;
+
+// Treemap : sous la ligne d'en-tête du panneau de droite
+static constexpr int kMapY = kHeaderH + kColHeaderH;
+static constexpr SDL_Rect kMapArea{kRightX, kMapY, kScreenW - kRightX, kScreenH - kFooterH - kMapY};
 
 // Colonnes du panneau gauche (bord droit pour les colonnes alignées à droite)
 static constexpr int kColName = 8;
@@ -65,12 +70,26 @@ u64 KeyRepeat::update(u64 down, u64 held, u64 mask) {
 // =====================================================================
 // Arborescence : construction des lignes visibles et sélection
 // =====================================================================
+void UI::init(SDL_Renderer* r, bool appletMode) {
+    m_r = r;
+    m_applet = appletMode;
+    m_map.init(r, kMapArea);
+    m_curX = kMapArea.x + kMapArea.w / 2.0f;
+    m_curY = kMapArea.y + kMapArea.h / 2.0f;
+}
+
+void UI::exit() {
+    m_map.destroy();
+}
+
 void UI::onScanDone(Tree& tree) {
     m_expanded.assign(tree.nodes.size(), 0);
     if (!tree.empty()) m_expanded[0] = 1; // racine dépliée par défaut
     m_sel = 0;
     m_scroll = 0;
+    m_cursorVisible = false;
     rebuildRows(tree);
+    m_map.setRoot(tree, 0);
 }
 
 void UI::rebuildRows(Tree& tree) {
@@ -131,8 +150,13 @@ void UI::ensureVisible() {
     if (m_scroll < 0) m_scroll = 0;
 }
 
-void UI::handleInput(Tree& tree, u64 down, u64 held) {
+void UI::handleInput(Tree& tree, u64 down, u64 held, HidAnalogStickState stickR,
+                     const HidTouchScreenState& touch) {
     if (m_rows.empty()) return;
+
+    handleTouch(tree, touch);
+    handleCursor(tree, stickR);
+    if (down & HidNpadButton_Y) zoom(tree);
 
     u64 nav = m_repeat.update(down, held, kRepeatMask);
     const int page = visibleRows() - 1;
@@ -175,6 +199,83 @@ void UI::handleInput(Tree& tree, u64 down, u64 held) {
             uint32_t p = n.parent;
             m_expanded[p] = 0;
             selectNode(tree, p);
+        }
+    }
+}
+
+// =====================================================================
+// Treemap : zoom, curseur, tactile
+// =====================================================================
+
+// Y : zoome sur le dossier sélectionné ; si c'est déjà la racine du zoom, dézoome d'un niveau.
+void UI::zoom(Tree& tree) {
+    uint32_t sel = selectedNode();
+    uint32_t target = tree.nodes[sel].isDir ? sel : tree.nodes[sel].parent;
+    if (target == m_map.root()) {
+        if (target == 0) return;
+        target = tree.nodes[target].parent;
+    }
+    m_map.setRoot(tree, target);
+}
+
+// Sélection depuis la treemap : met à jour l'arborescence (dépliée si nécessaire)
+void UI::selectFromMap(Tree& tree, uint32_t node) {
+    if (node == kNoNode || node == selectedNode()) return;
+    selectNode(tree, node);
+}
+
+void UI::handleCursor(Tree& tree, HidAnalogStickState stickR) {
+    const int dead = 5000;
+    float dx = (std::abs(stickR.x) > dead) ? stickR.x / 32767.0f : 0.0f;
+    float dy = (std::abs(stickR.y) > dead) ? -stickR.y / 32767.0f : 0.0f; // y du stick : vers le haut
+    if (dx == 0.0f && dy == 0.0f) return;
+
+    // Vitesse progressive : précis près du centre, rapide en butée
+    const float speed = 14.0f;
+    m_curX += dx * std::abs(dx) * speed;
+    m_curY += dy * std::abs(dy) * speed;
+    const float x0 = kMapArea.x, y0 = kMapArea.y;
+    const float x1 = kMapArea.x + kMapArea.w - 1, y1 = kMapArea.y + kMapArea.h - 1;
+    m_curX = m_curX < x0 ? x0 : (m_curX > x1 ? x1 : m_curX);
+    m_curY = m_curY < y0 ? y0 : (m_curY > y1 ? y1 : m_curY);
+    m_cursorVisible = true;
+
+    selectFromMap(tree, m_map.hitTest((int)m_curX, (int)m_curY));
+}
+
+void UI::handleTouch(Tree& tree, const HidTouchScreenState& touch) {
+    if (touch.count == 0) {
+        m_touching = false;
+        return;
+    }
+    const int tx = (int)touch.touches[0].x, ty = (int)touch.touches[0].y;
+    const bool newTouch = !m_touching;
+    m_touching = true;
+
+    // Treemap : le doigt sélectionne l'élément touché (glisser fonctionne aussi)
+    uint32_t hit = m_map.hitTest(tx, ty);
+    if (hit != kNoNode) {
+        m_curX = (float)tx;
+        m_curY = (float)ty;
+        m_cursorVisible = false;
+        selectFromMap(tree, hit);
+        return;
+    }
+
+    // Arborescence : toucher une ligne la sélectionne, la retoucher déplie/replie
+    if (newTouch && tx < kLeftW && ty >= kRowsY && ty < kScreenH - kFooterH) {
+        int ri = m_scroll + (ty - kRowsY) / kRowH;
+        if (ri < 0 || ri >= (int)m_rows.size()) return;
+        if (ri == m_sel) {
+            uint32_t node = m_rows[ri].node;
+            const Node& n = tree.nodes[node];
+            if (n.isDir && n.childCount) {
+                m_expanded[node] = !m_expanded[node];
+                rebuildRows(tree);
+            }
+        } else {
+            m_sel = ri;
+            ensureVisible();
         }
     }
 }
@@ -303,59 +404,41 @@ void UI::drawTreePanel(Tree& tree) {
     fill(kLeftW, kHeaderH, 4, kScreenH - kHeaderH - kFooterH, colors::panel);
 }
 
-// Panneau de droite : détails de l'élément sélectionné (la treemap viendra ici à l'étape 4)
-void UI::drawDetailsPanel(Tree& tree, Scanner& sc) {
-    const int x = kRightX + 24, w = kScreenW - x - 24;
-    int y = kHeaderH + 24;
-    const uint32_t sel = selectedNode();
-    const Node& n = tree.nodes[sel];
-    const Node& root = tree.root();
+// Panneau de droite : treemap du dossier zoomé
+void UI::drawMapPanel(Tree& tree) {
+    fill(kRightX, kHeaderH, kScreenW - kRightX, kColHeaderH, {44, 44, 52, 255});
+    const uint32_t zr = m_map.root();
+    std::string title = zr == 0 ? std::string("Treemap : sdmc:/") : "Treemap : " + tree.path(zr);
+    const char* hint = zr == 0 ? "Y zoomer" : "Y zoomer / dézoomer";
+    int hintW = g_font.width(hint, 15);
+    g_font.draw(hint, kScreenW - 10, kHeaderH + 4, 15, colors::dim, 2);
+    g_font.draw(title, kRightX + 10, kHeaderH + 4, 15, colors::text, 0, kScreenW - kRightX - hintW - 40);
 
-    g_font.draw(sel == 0 ? "sdmc:/" : n.name, x, y, 28, n.isDir ? colors::folder : colors::text, 0, w);
-    y += 44;
-    g_font.draw(sel == 0 ? "/" : tree.path(sel), x, y, 16, colors::dim, 0, w);
-    y += 40;
+    m_map.draw(tree, selectedNode());
 
-    auto line = [&](const char* label, const std::string& value) {
-        g_font.draw(label, x, y, 18, colors::dim);
-        g_font.draw(value, x + 220, y, 18, colors::text, 0, w - 220);
-        y += 30;
-    };
-
-    line("Type", n.isDir ? "Dossier" : "Fichier");
-    line("Taille", formatSize(n.size) + "  (" + formatCount(n.size) + " octets)");
-    line("Taille allouée", formatSize(n.alloc) + "  (cluster " + formatSize(tree.clusterSize) + ")");
-    if (n.parent != kNoNode) {
-        uint64_t ps = tree.nodes[n.parent].size;
-        line("% du parent", formatPct(ps ? (double)n.size * 100.0 / (double)ps : 0.0));
+    // Curseur du stick droit (croix)
+    if (m_cursorVisible) {
+        int cx = (int)m_curX, cy = (int)m_curY;
+        SDL_SetRenderDrawColor(m_r, 0, 0, 0, 255);
+        fill(cx - 9, cy - 2, 19, 5, {0, 0, 0, 255});
+        fill(cx - 2, cy - 9, 5, 19, {0, 0, 0, 255});
+        fill(cx - 8, cy - 1, 17, 3, {255, 255, 255, 255});
+        fill(cx - 1, cy - 8, 3, 17, {255, 255, 255, 255});
     }
-    uint64_t used = tree.totalSpace - tree.freeSpace;
-    if (used) line("% de l'espace utilisé", formatPct((double)n.size * 100.0 / (double)used));
-    if (n.isDir) {
-        line("Fichiers", formatCount(n.files));
-        line("Sous-dossiers", formatCount(n.dirs));
-        line("Éléments directs", formatCount(n.childCount));
-    }
-    if (n.error) {
-        y += 6;
-        g_font.draw("Dossier illisible : contenu ignoré", x, y, 18, colors::error);
-        y += 30;
-    }
-
-    // Résumé du scan en bas du panneau
-    char buf[200];
-    snprintf(buf, sizeof(buf), "Scan : %.1f s  ·  %s fichiers  ·  %s dossiers  ·  %u erreur(s)",
-             sc.elapsedSeconds(), formatCount(root.files).c_str(), formatCount(root.dirs).c_str(), tree.errors);
-    g_font.draw(buf, x, kScreenH - kFooterH - 34, 16, colors::dim, 0, w);
 }
 
 void UI::drawBrowser(Tree& tree, Scanner& sc) {
     drawHeader(&tree);
     if (tree.empty() || m_rows.empty()) return;
     drawTreePanel(tree);
-    drawDetailsPanel(tree, sc);
+    drawMapPanel(tree);
+
+    // Barre du bas : chemin complet + taille de la sélection
     const uint32_t sel = selectedNode();
-    drawFooter(sel == 0 ? "/" : tree.path(sel), "A déplier  B parent  ZL/ZR page  X rescanner  + quitter");
+    const Node& n = tree.nodes[sel];
+    std::string left = (sel == 0 ? std::string("/") : tree.path(sel)) + "   —   " + formatSize(n.size);
+    if (n.isDir) left += "  ·  " + formatCount(n.files) + " fichiers";
+    drawFooter(left, "A déplier  B parent  Y zoom  stick D curseur  X rescanner  + quitter");
 }
 
 void UI::drawScanProgress(Scanner& sc) {
