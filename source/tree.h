@@ -51,8 +51,9 @@ public:
 
     uint64_t totalSpace = 0;   // capacité de la SD
     uint64_t freeSpace = 0;    // espace libre de la SD
-    uint32_t clusterSize = 128 * 1024;
+    uint32_t clusterSize = 128 * 1024; // conservée d'un scan à l'autre
     uint32_t errors = 0;       // dossiers illisibles
+    bool truncated = false;    // scan arrêté faute de mémoire (résultat partiel)
 
     void clear();
     bool empty() const { return nodes.empty(); }
@@ -65,6 +66,9 @@ public:
     // puis trie les enfants de chaque dossier par taille décroissante.
     void finalize();
 
+    // Change la taille de cluster et recalcule toutes les tailles allouées.
+    void setClusterSize(uint32_t size);
+
     // Chemin complet d'un nœud (ex. "/switch/NXTree").
     std::string path(uint32_t idx) const;
 
@@ -72,6 +76,10 @@ public:
         return size == 0 ? 0 : ((size + clusterSize - 1) / clusterSize) * clusterSize;
     }
 };
+
+// Mémoire du tas (newlib) : taille totale et octets actuellement alloués.
+size_t heapTotal();
+size_t heapUsed();
 
 // Formate une taille en o, Kio, Mio, Gio, Tio.
 std::string formatSize(uint64_t bytes);

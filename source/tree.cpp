@@ -4,6 +4,14 @@
 #include <algorithm>
 #include <cstdio>
 #include <cstring>
+#include <malloc.h>
+
+// Bornes du tas fournies par libnx / libsysbase
+extern "C" char* fake_heap_start;
+extern "C" char* fake_heap_end;
+
+size_t heapTotal() { return (size_t)(fake_heap_end - fake_heap_start); }
+size_t heapUsed() { return (size_t)mallinfo().uordblks; }
 
 const char* StringPool::add(const char* s, size_t len) {
     size_t need = len + 1;
@@ -32,6 +40,7 @@ void Tree::clear() {
     names.clear();
     totalSpace = freeSpace = 0;
     errors = 0;
+    truncated = false;
 }
 
 uint32_t Tree::addNode(const char* name, size_t nameLen, uint32_t parent, bool isDir, uint64_t size) {
@@ -83,6 +92,18 @@ void Tree::finalize() {
             for (uint32_t g = 0; g < c.childCount; g++) nodes[c.firstChild + g].parent = k;
         }
     }
+}
+
+void Tree::setClusterSize(uint32_t size) {
+    clusterSize = size;
+    const uint32_t count = (uint32_t)nodes.size();
+    for (uint32_t i = 0; i < count; i++) {
+        Node& n = nodes[i];
+        n.alloc = n.isDir ? 0 : roundAlloc(n.size);
+    }
+    // Les enfants ont toujours un index supérieur à leur parent (le tri ne permute
+    // qu'à l'intérieur d'un bloc de frères) : un passage à rebours suffit.
+    for (uint32_t i = count - 1; i > 0; i--) nodes[nodes[i].parent].alloc += nodes[i].alloc;
 }
 
 std::string Tree::path(uint32_t idx) const {

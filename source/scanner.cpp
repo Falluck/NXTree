@@ -9,6 +9,8 @@
 static constexpr size_t kEntriesPerRead = 256;      // entrées lues par appel à fsDirRead
 static constexpr size_t kThreadStack = 128 * 1024;  // pile du thread de scan
 static constexpr int kThreadPrio = 0x2C;            // même priorité que le thread principal
+// Mémoire laissée libre pour l'interface (treemap, icônes, textures) : en dessous, le scan s'arrête
+static constexpr size_t kMemReserve = 48 * 1024 * 1024;
 
 Result Scanner::start(Tree* tree) {
     join(); // s'assure qu'aucun scan précédent ne tourne encore
@@ -102,7 +104,20 @@ void Scanner::run() {
     tree.addNode("", 0, kNoNode, true, 0); // racine « / »
     stack.push_back({0, "/"});
 
+    const size_t heapLimit = heapTotal() > kMemReserve ? heapTotal() - kMemReserve : 0;
+    uint32_t dirsSinceCheck = 0;
+
     while (!stack.empty() && !m_cancel) {
+        // Garde-fou mémoire (vérifié tous les 64 dossiers) : en mode applet notamment, le tas
+        // est limité. Les dossiers non lus restent vides : l'arbre partiel reste cohérent.
+        if (++dirsSinceCheck >= 64) {
+            dirsSinceCheck = 0;
+            if (heapUsed() > heapLimit) {
+                tree.truncated = true;
+                break;
+            }
+        }
+
         Pending cur = std::move(stack.back());
         stack.pop_back();
         setCurrentPath(cur.path.c_str());
