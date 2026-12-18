@@ -13,6 +13,11 @@ class Deleter {
 public:
     // Lance la suppression (récursive pour un dossier). Retourne faux si un thread tourne déjà.
     bool start(const std::string& path, bool isDir);
+    // Supprime un jeu via le service ns, comme Paramètres > Gestion des données :
+    // archive = faux : « Supprimer le logiciel » (nsDeleteApplicationCompletely) ;
+    // archive = vrai : « Archiver le logiciel » (nsDeleteApplicationEntity, l'icône reste).
+    // Dans les deux cas, les sauvegardes sont conservées par le système.
+    bool startApplication(u64 appId, bool archive);
     // Attend la fin du thread (à appeler avant de quitter).
     void join();
     // Remet l'état à Idle après lecture du résultat.
@@ -27,12 +32,15 @@ public:
 private:
     static void threadEntry(void* arg);
     void run();
+    bool launch();
 
     Thread m_thread{};
     bool m_threadActive = false;
     std::atomic<int> m_state{(int)DeleteState::Idle};
     std::string m_path;
     bool m_isDir = false;
+    u64 m_appId = 0;          // non nul : suppression d'un jeu via ns
+    bool m_archive = false;
     Result m_result = 0;
     uint64_t m_freeSpace = 0;
     u64 m_startTick = 0;

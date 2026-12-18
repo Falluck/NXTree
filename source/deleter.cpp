@@ -40,7 +40,8 @@ static bool isUnder(const std::string& path, const char* base) {
 const char* deleteProtectionReason(const std::string& path, bool isDir) {
     for (const char* t : kProtectedTrees)
         if (isUnder(path, t)) {
-            if (isUnder(path, "/Nintendo")) return "Données de la console : gérez les jeux depuis les Paramètres.";
+            if (isUnder(path, "/Nintendo"))
+                return "Données de la console : pour un jeu, utilisez « Supprimer le jeu » (menu ou onglet Jeux).";
             if (isUnder(path, "/emuMMC")) return "emuMMC : sa suppression effacerait votre emuNAND.";
             if (isUnder(path, "/bootloader")) return "Bootloader (hekate) : nécessaire au démarrage.";
             return "NXTree ne peut pas se supprimer lui-même.";
@@ -67,6 +68,23 @@ bool Deleter::start(const std::string& path, bool isDir) {
 
     m_path = path;
     m_isDir = isDir;
+    m_appId = 0;
+    return launch();
+}
+
+bool Deleter::startApplication(u64 appId, bool archive) {
+    if (m_threadActive) {
+        if (state() == DeleteState::Running) return false;
+        join();
+    }
+    if (appId == 0) return false;
+    m_path.clear();
+    m_appId = appId;
+    m_archive = archive;
+    return launch();
+}
+
+bool Deleter::launch() {
     m_result = 0;
     m_freeSpace = 0;
     m_startTick = armGetSystemTick();
@@ -113,7 +131,12 @@ void Deleter::run() {
     FsFileSystem fs;
     Result rc = fsOpenSdCardFileSystem(&fs);
     if (R_SUCCEEDED(rc)) {
-        rc = m_isDir ? fsFsDeleteDirectoryRecursively(&fs, m_path.c_str()) : fsFsDeleteFile(&fs, m_path.c_str());
+        if (m_appId) {
+            // Jeu : le système supprime lui-même ses contenus et met à jour ses registres
+            rc = m_archive ? nsDeleteApplicationEntity(m_appId) : nsDeleteApplicationCompletely(m_appId);
+        } else {
+            rc = m_isDir ? fsFsDeleteDirectoryRecursively(&fs, m_path.c_str()) : fsFsDeleteFile(&fs, m_path.c_str());
+        }
         s64 freeSp = 0;
         if (R_SUCCEEDED(fsFsGetFreeSpace(&fs, "/", &freeSp))) m_freeSpace = (uint64_t)freeSp;
         fsFsClose(&fs);
