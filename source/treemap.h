@@ -28,8 +28,11 @@ public:
     void setRoot(Tree& tree, uint32_t root);
     uint32_t root() const { return m_root; }
 
-    // Dessine la texture puis la surbrillance du nœud sélectionné.
+    // Dessine la texture puis la surbrillance du nœud sélectionné (kNoNode : aucune).
     void draw(const Tree& tree, uint32_t selected);
+
+    // Surligne tous les fichiers d'une extension (clé de extensions.h) ; "" pour désactiver.
+    void setHighlight(const Tree& tree, const std::string& key, bool enabled);
 
     // Nœud le plus profond sous le point (coordonnées écran), ou kNoNode.
     uint32_t hitTest(int x, int y) const;
@@ -62,6 +65,12 @@ private:
     void place(const Tree& tree, uint32_t node, float x, float y, float w, float h, const LayoutCtx& ctx);
     void render(const Tree& tree);
     const Rect* rectOf(const Tree& tree, uint32_t node) const;
+
+    void computeHighlight(const Tree& tree);
+
+    std::string m_hlKey;
+    bool m_hlEnabled = false;
+    std::vector<SDL_Rect> m_hl;     // rectangles écran des fichiers surlignés
 
     std::vector<uint32_t> m_pixels; // image de la treemap (ARGB8888), envoyée dans m_tex
 
