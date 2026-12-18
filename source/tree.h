@@ -89,7 +89,7 @@ public:
 size_t heapTotal();
 size_t heapUsed();
 
-// Formate une taille en o, Kio, Mio, Gio, Tio.
+// Formate une taille (unités et séparateur décimal de la langue courante).
 std::string formatSize(uint64_t bytes);
-// Formate un entier avec séparateur de milliers (espace insécable).
+// Formate un entier avec le séparateur de milliers de la langue courante.
 std::string formatCount(uint64_t n);

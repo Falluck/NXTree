@@ -13,7 +13,7 @@ extern const char* const kContentsKey;
 
 struct ExtStat {
     std::string key;    // extension en minuscules, "" (aucune) ou kContentsKey
-    std::string label;  // texte affiché
+    std::string label;  // texte affiché (dans la langue courante au moment du calcul)
     SDL_Color color;    // couleur utilisée dans la treemap
     uint64_t size = 0;
     uint64_t alloc = 0;

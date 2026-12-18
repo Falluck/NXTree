@@ -5,7 +5,9 @@
 #include <cstdlib>
 #include <cstring>
 
+#include "config.h"
 #include "font.h"
+#include "i18n.h"
 
 // --- Disposition générale (1280x720) ---
 static constexpr int kHeaderH = 64;
@@ -56,7 +58,7 @@ static constexpr SDL_Rect kGamesMap{kRightX + 4, 430, kScreenW - kRightX - 8, kS
 // Tailles de cluster proposées avec la touche - (l'API fs ne donne pas la valeur réelle)
 static const uint32_t kClusterSizes[] = {4096, 32768, 65536, 131072, 262144};
 
-static const char* const kTabNames[] = {"Arborescence", "Extensions", "Jeux installés"};
+static const Str kTabNames[] = {Str::TAB_TREE, Str::TAB_EXT, Str::TAB_GAMES};
 
 // Touches de navigation soumises à la répétition automatique
 static constexpr u64 kNavUp = HidNpadButton_Up | HidNpadButton_StickLUp;
@@ -68,8 +70,10 @@ static constexpr u64 kRepeatMask = kNavUp | kNavDown | HidNpadButton_ZL | HidNpa
 // Pourcentage avec virgule décimale (« 45,3 % »)
 static std::string formatPct(double pct) {
     char buf[24];
-    snprintf(buf, sizeof(buf), "%.1f %%", pct);
-    for (char* c = buf; *c; c++) if (*c == '.') *c = ',';
+    // Anglais : « 45.3% » ; français et russe : « 45,3 % »
+    snprintf(buf, sizeof(buf), i18nLang() == Lang::En ? "%.1f%%" : "%.1f %%", pct);
+    const char sep = decimalSeparator();
+    for (char* c = buf; *c; c++) if (*c == '.') *c = sep;
     return buf;
 }
 
@@ -383,26 +387,25 @@ void UI::openMenu(Tree& tree) {
     m_menuSel = 0;
     m_protectReason = nullptr;
     m_menuGame = -1;
-    char buf[96];
 
     if (m_tab == Tab::Browser) {
         m_menuNode = selectedNode();
         const Node& n = tree.nodes[m_menuNode];
         const std::string path = tree.path(m_menuNode);
         m_protectReason = deleteProtectionReason(path, n.isDir);
-        m_menu.push_back({n.isDir ? "Supprimer le dossier…" : "Supprimer le fichier…", MenuAction::Delete,
+        m_menu.push_back({tr(n.isDir ? Str::MENU_DEL_DIR : Str::MENU_DEL_FILE), MenuAction::Delete,
                           m_protectReason == nullptr});
         // Contenu d'un jeu identifié : suppression du jeu entier via le système
         int game = ncaGame(tree, m_menuNode, true);
         if (game >= 0) addGameMenuItems(game);
-        if (n.isDir) m_menu.push_back({"Zoomer la treemap sur ce dossier", MenuAction::Zoom, true});
+        if (n.isDir) m_menu.push_back({tr(Str::MENU_ZOOM), MenuAction::Zoom, true});
     } else if (m_tab == Tab::Games && m_titles && m_titles->state() == TitlesState::Done &&
                !m_titles->games.empty()) {
         addGameMenuItems(m_gameSel);
     }
-    snprintf(buf, sizeof(buf), "Taille de cluster : %s (changer)", formatSize(tree.clusterSize).c_str());
-    m_menu.push_back({buf, MenuAction::Cluster, true});
-    m_menu.push_back({"Fermer", MenuAction::Close, true});
+    m_menu.push_back({trf(Str::MENU_CLUSTER, formatSize(tree.clusterSize).c_str()), MenuAction::Cluster, true});
+    m_menu.push_back({languageLabel(), MenuAction::Language, true});
+    m_menu.push_back({tr(Str::MENU_CLOSE), MenuAction::Close, true});
 
     // Sélection initiale sur la première entrée disponible
     while (m_menuSel < (int)m_menu.size() - 1 && !m_menu[m_menuSel].enabled) m_menuSel++;
@@ -413,8 +416,38 @@ void UI::addGameMenuItems(int game) {
     m_menuGame = game;
     const GameInfo& g = m_titles->games[game];
     const bool installed = g.total() > 0;
-    m_menu.push_back({"Supprimer le jeu « " + g.name + " »…", MenuAction::DeleteGame, true});
-    m_menu.push_back({"Archiver le jeu (garder l'icône)…", MenuAction::ArchiveGame, installed});
+    m_menu.push_back({trf(Str::MENU_DEL_GAME, g.name.c_str()), MenuAction::DeleteGame, true});
+    m_menu.push_back({tr(Str::MENU_ARCHIVE), MenuAction::ArchiveGame, installed});
+}
+
+void applyLanguageSetting() {
+    Lang lang = resolveLanguage(config().language);
+    // Sans glyphes cyrilliques dans la police système, le russe serait illisible
+    if (lang == Lang::Ru && !g_font.hasGlyph(0x0416)) lang = Lang::En;
+    i18nSetLang(lang);
+}
+
+std::string UI::languageLabel() const {
+    std::string name = langName(i18nLang());
+    if (config().language == LangSetting::Auto) name = trf(Str::LANG_AUTO, name.c_str());
+    return trf(Str::MENU_LANGUAGE, name.c_str());
+}
+
+// Réglage suivant (Automatique → English → Français → Русский), enregistré dans NXTree.ini
+void UI::cycleLanguage(Tree& tree) {
+    const int n = (int)LangSetting::Count;
+    config().language = (LangSetting)(((int)config().language + 1) % n);
+    configSave();
+    applyLanguageSetting();
+
+    // Textes calculés à l'avance : libellés des extensions et du menu
+    std::string key = m_exts.empty() ? std::string() : m_exts[m_extSel].key;
+    m_exts = computeExtensions(tree);
+    for (size_t k = 0; k < m_exts.size(); k++)
+        if (m_exts[k].key == key) { m_extSel = (int)k; break; }
+    openMenu(tree); // reconstruit les entrées dans la nouvelle langue
+    for (size_t i = 0; i < m_menu.size(); i++)
+        if (m_menu[i].action == MenuAction::Language) m_menuSel = (int)i;
 }
 
 void UI::cycleCluster(Tree& tree) {
@@ -441,13 +474,14 @@ void UI::runMenuAction(Tree& tree, MenuAction action) {
             m_map.setRoot(tree, m_menuNode);
             m_modal = Modal::None;
             break;
-        case MenuAction::Cluster: {
+        case MenuAction::Cluster:
             cycleCluster(tree);
-            char buf[96];
-            snprintf(buf, sizeof(buf), "Taille de cluster : %s (changer)", formatSize(tree.clusterSize).c_str());
-            m_menu[m_menuSel].label = buf; // le menu reste ouvert pour enchaîner les changements
+            // le menu reste ouvert pour enchaîner les changements
+            m_menu[m_menuSel].label = trf(Str::MENU_CLUSTER, formatSize(tree.clusterSize).c_str());
             break;
-        }
+        case MenuAction::Language:
+            cycleLanguage(tree);
+            break;
         case MenuAction::Close:
             m_modal = Modal::None;
             break;
@@ -511,11 +545,10 @@ void UI::applyDeletion(Tree& tree) {
     if (m_deleter.state() == DeleteState::Error) {
         char buf[160];
         Result r = m_deleter.lastResult();
-        snprintf(buf, sizeof(buf), "Code Result : 0x%08X (module %u, description %u)", r, R_MODULE(r),
-                 R_DESCRIPTION(r));
+        snprintf(buf, sizeof(buf), tr(Str::RESULT_CODE), r, R_MODULE(r), R_DESCRIPTION(r));
         m_resultOk = false;
-        m_resultTitle = "Échec de la suppression";
-        m_resultDetail = std::string(buf) + "  —  une partie du contenu a pu être supprimée : relancez le scan (X).";
+        m_resultTitle = tr(Str::DEL_FAIL);
+        m_resultDetail = std::string(buf) + "  —  " + tr(Str::DEL_FAIL_PARTIAL);
         m_deleter.reset();
         return;
     }
@@ -534,11 +567,9 @@ void UI::applyDeletion(Tree& tree) {
     m_map.setRoot(tree, zr);
     updateHighlight(tree);
 
-    char buf[64];
-    snprintf(buf, sizeof(buf), " en %.1f s", m_deleter.elapsedSeconds());
     m_resultOk = true;
-    m_resultTitle = "Suppression terminée";
-    m_resultDetail = "« " + name + " » supprimé  —  " + formatSize(size) + " libérés" + buf;
+    m_resultTitle = tr(Str::DEL_DONE);
+    m_resultDetail = trf(Str::DEL_DONE_DETAIL, name.c_str(), formatSize(size).c_str(), m_deleter.elapsedSeconds());
     m_deleter.reset();
 }
 
@@ -553,10 +584,9 @@ void UI::applyGameDeletion(Tree& tree) {
     if (m_deleter.state() == DeleteState::Error) {
         char buf[160];
         Result r = m_deleter.lastResult();
-        snprintf(buf, sizeof(buf), "Code Result : 0x%08X (module %u, description %u)", r, R_MODULE(r),
-                 R_DESCRIPTION(r));
+        snprintf(buf, sizeof(buf), tr(Str::RESULT_CODE), r, R_MODULE(r), R_DESCRIPTION(r));
         m_resultOk = false;
-        m_resultTitle = archive ? "Échec de l'archivage" : "Échec de la suppression du jeu";
+        m_resultTitle = tr(archive ? Str::GAME_ARCH_FAIL : Str::GAME_DEL_FAIL);
         m_resultDetail = buf;
         m_deleter.reset();
         return;
@@ -596,12 +626,9 @@ void UI::applyGameDeletion(Tree& tree) {
         updateHighlight(tree);
     }
 
-    char buf[64];
-    snprintf(buf, sizeof(buf), " en %.1f s", m_deleter.elapsedSeconds());
     m_resultOk = true;
-    m_resultTitle = archive ? "Jeu archivé" : "Jeu supprimé";
-    m_resultDetail = "« " + name + " »  —  " + formatSize(size) + " libérés (NAND + SD)" + buf +
-                     "  ·  sauvegardes conservées";
+    m_resultTitle = tr(archive ? Str::GAME_ARCHIVED : Str::GAME_DELETED);
+    m_resultDetail = trf(Str::GAME_DONE_DETAIL, name.c_str(), formatSize(size).c_str(), m_deleter.elapsedSeconds());
     m_deleter.reset();
     m_menuGame = -1;
 }
@@ -624,7 +651,7 @@ void UI::drawModal(Tree& tree) {
         const int rowH = 40, w = 620, h = 96 + (int)m_menu.size() * rowH + (m_protectReason ? 34 : 0);
         drawBox(w, h, colors::accent, x, y);
         std::string title = (m_tab == Tab::Browser) ? (m_menuNode == 0 ? "sdmc:/" : tree.nodes[m_menuNode].name)
-                          : (m_menuGame >= 0 ? m_titles->games[m_menuGame].name : std::string("Options"));
+                          : (m_menuGame >= 0 ? m_titles->games[m_menuGame].name : std::string(tr(Str::MENU_OPTIONS)));
         g_font.draw(title, cx, y + 18, 22, colors::text, 1, w - 40);
         int iy = y + 64;
         for (int i = 0; i < (int)m_menu.size(); i++) {
@@ -633,16 +660,16 @@ void UI::drawModal(Tree& tree) {
             const bool danger = it.action == MenuAction::Delete || it.action == MenuAction::DeleteGame ||
                                 it.action == MenuAction::ArchiveGame;
             SDL_Color c = !it.enabled ? colors::dim : (danger ? colors::error : colors::text);
-            g_font.draw(it.label, x + 30, iy + 7, 19, c);
+            g_font.draw(it.label, x + 30, iy + 7, 19, c, 0, w - 60);
             iy += rowH;
             // Raison de la protection juste sous l'entrée « Supprimer » désactivée
             if (it.action == MenuAction::Delete && !it.enabled && m_protectReason) {
-                g_font.draw(std::string("Protégé : ") + m_protectReason, x + 30, iy - 6, 15, colors::warning, 0,
+                g_font.draw(trf(Str::MENU_PROTECTED, m_protectReason), x + 30, iy - 6, 15, colors::warning, 0,
                             w - 60);
                 iy += 34;
             }
         }
-        g_font.draw("A choisir   B fermer", cx, y + h - 30, 15, colors::dim, 1);
+        g_font.draw(tr(Str::MENU_HINT), cx, y + h - 30, 15, colors::dim, 1);
         return;
     }
 
@@ -651,24 +678,23 @@ void UI::drawModal(Tree& tree) {
         drawBox(w, h, colors::error, x, y);
         if (m_pending == MenuAction::Delete) {
             const Node& n = tree.nodes[m_menuNode];
-            g_font.draw(n.isDir ? "Supprimer définitivement ce dossier ?" : "Supprimer définitivement ce fichier ?",
+            g_font.draw(tr(n.isDir ? Str::CONF_DEL_DIR : Str::CONF_DEL_FILE),
                         cx, y + 20, 26, colors::error, 1);
             g_font.draw(tree.path(m_menuNode), cx, y + 74, 18, colors::text, 1, w - 60);
-            std::string info = formatSize(n.size);
-            if (n.isDir) info += "  ·  " + formatCount(n.files) + " fichiers  ·  " + formatCount(n.dirs) + " dossiers";
+            std::string info = n.isDir ? trf(Str::CONF_DIR_INFO, formatSize(n.size).c_str(), formatCount(n.files).c_str(),
+                                             formatCount(n.dirs).c_str())
+                                       : formatSize(n.size);
             g_font.draw(info, cx, y + 108, 18, colors::text, 1);
-            g_font.draw("Cette action est irréversible : il n'y a pas de corbeille.", cx, y + 148, 17,
+            g_font.draw(tr(Str::CONF_IRREVERSIBLE), cx, y + 148, 17,
                         colors::warning, 1);
         } else {
             const GameInfo& g = m_titles->games[m_menuGame];
             const bool archive = m_pending == MenuAction::ArchiveGame;
-            g_font.draw(archive ? "Archiver ce jeu ?" : "Supprimer ce jeu ?", cx, y + 20, 26, colors::error, 1);
+            g_font.draw(tr(archive ? Str::CONF_ARCHIVE_GAME : Str::CONF_DEL_GAME), cx, y + 20, 26, colors::error, 1);
             g_font.draw(g.name, cx, y + 70, 20, colors::text, 1, w - 60);
-            std::string info = "Jeu de base, mises à jour et DLC  —  NAND " + formatSize(g.total(kNand)) + "  ·  SD " +
-                               formatSize(g.total(kSd));
+            std::string info = trf(Str::CONF_GAME_INFO, formatSize(g.total(kNand)).c_str(), formatSize(g.total(kSd)).c_str());
             g_font.draw(info, cx, y + 106, 17, colors::text, 1, w - 40);
-            g_font.draw(archive ? "L'icône reste sur l'écran d'accueil pour retélécharger le jeu. Sauvegardes conservées."
-                                : "Le jeu disparaît de l'écran d'accueil. Les sauvegardes sont conservées.",
+            g_font.draw(tr(archive ? Str::CONF_ARCHIVE_NOTE : Str::CONF_DELETE_NOTE),
                         cx, y + 146, 16, colors::warning, 1, w - 40);
         }
 
@@ -677,16 +703,16 @@ void UI::drawModal(Tree& tree) {
         const int bx1 = cx - bw - 20, bx2 = cx + 20;
         fill(bx1, by, bw, bh, !m_confirmDelete ? colors::select : colors::track);
         fill(bx2, by, bw, bh, m_confirmDelete ? colors::error : colors::track);
-        g_font.draw("Annuler", bx1 + bw / 2, by + 11, 20, colors::text, 1);
-        g_font.draw("Supprimer", bx2 + bw / 2, by + 11, 20, colors::text, 1);
-        g_font.draw("Gauche / Droite choisir   A valider   B retour", cx, y + h - 32, 15, colors::dim, 1);
+        g_font.draw(tr(Str::BTN_CANCEL), bx1 + bw / 2, by + 11, 20, colors::text, 1);
+        g_font.draw(tr(Str::BTN_DELETE), bx2 + bw / 2, by + 11, 20, colors::text, 1);
+        g_font.draw(tr(Str::CONF_HINT), cx, y + h - 32, 15, colors::dim, 1);
         return;
     }
 
     if (m_modal == Modal::Deleting) {
         const int w = 600, h = 170;
         drawBox(w, h, colors::warning, x, y);
-        g_font.draw(m_pending == MenuAction::ArchiveGame ? "Archivage en cours…" : "Suppression en cours…", cx,
+        g_font.draw(tr(m_pending == MenuAction::ArchiveGame ? Str::PROG_ARCHIVING : Str::PROG_DELETING), cx,
                     y + 24, 24, colors::text, 1);
         g_font.draw(m_pending == MenuAction::Delete ? tree.path(m_menuNode) : m_titles->games[m_menuGame].name, cx,
                     y + 66, 16, colors::dim, 1, w - 60);
@@ -704,7 +730,7 @@ void UI::drawModal(Tree& tree) {
         drawBox(w, h, m_resultOk ? colors::accent : colors::error, x, y);
         g_font.draw(m_resultTitle, cx, y + 24, 24, m_resultOk ? colors::text : colors::error, 1);
         g_font.draw(m_resultDetail, cx, y + 76, 17, colors::text, 1, w - 50);
-        g_font.draw("A : fermer", cx, y + h - 40, 16, colors::dim, 1);
+        g_font.draw(tr(Str::A_CLOSE), cx, y + h - 40, 16, colors::dim, 1);
     }
 }
 
@@ -820,14 +846,20 @@ void UI::fill(int x, int y, int w, int h, SDL_Color c) {
 void UI::drawHeader(Tree* tree) {
     fill(0, 0, kScreenW, kHeaderH, colors::panel);
     g_font.draw("NXTree", 20, 14, 30, colors::text);
-    if (tree) drawTabs();
+    const int tabsEnd = tree ? drawTabs() : 150;
 
     if (tree && tree->totalSpace > 0) {
         uint64_t used = tree->totalSpace - tree->freeSpace;
-        char buf[160];
-        snprintf(buf, sizeof(buf), "sdmc:/  ·  Utilisé %s  ·  Libre %s  ·  Total %s", formatSize(used).c_str(),
-                 formatSize(tree->freeSpace).c_str(), formatSize(tree->totalSpace).c_str());
-        g_font.draw(buf, kScreenW - 20, 8, 20, colors::text, 2);
+        const std::string space = trf(Str::HDR_SPACE, formatSize(used).c_str(), formatSize(tree->freeSpace).c_str(),
+                                      formatSize(tree->totalSpace).c_str());
+        // Les textes varient selon la langue (le russe est plus long) : on réduit la taille
+        // jusqu'à ce que l'espace disque tienne à droite des onglets sans les chevaucher.
+        const int avail = kScreenW - 20 - (tabsEnd + 24);
+        static const int sizes[] = {20, 18, 16, 15};
+        int size = 15;
+        for (int sz : sizes)
+            if (g_font.width(space, sz) <= avail) { size = sz; break; }
+        g_font.draw(space, kScreenW - 20, 8 + (20 - size) / 2, size, colors::text, 2, avail);
 
         // Jauge de remplissage
         const int gx = kScreenW - 420, gy = 40, gw = 400, gh = 12;
@@ -838,15 +870,13 @@ void UI::drawHeader(Tree* tree) {
 
     // Seconde ligne : mode applet, résumé du scan, taille de cluster
     int x = 160;
-    if (m_applet) x += g_font.draw("Mode applet", x, 40, 14, colors::warning) + 16;
+    if (m_applet) x += g_font.draw(tr(Str::HDR_APPLET), x, 40, 14, colors::warning) + 16;
     if (tree && !tree->empty()) {
-        if (tree->truncated) x += g_font.draw("Scan incomplet : mémoire insuffisante", x, 40, 14, colors::error) + 16;
+        if (tree->truncated) x += g_font.draw(tr(Str::HDR_TRUNCATED), x, 40, 14, colors::error) + 16;
         const Node& root = tree->root();
-        char buf[200];
-        snprintf(buf, sizeof(buf), "Scan %.1f s  ·  %s fichiers  ·  %s dossiers  ·  %u erreur(s)  ·  cluster %s",
-                 m_scanSeconds, formatCount(root.files).c_str(), formatCount(root.dirs).c_str(), tree->errors,
-                 formatSize(tree->clusterSize).c_str());
-        g_font.draw(buf, x, 40, 14, colors::dim, 0, kScreenW - 440 - x);
+        std::string sum = trf(Str::HDR_SUMMARY, m_scanSeconds, formatCount(root.files).c_str(),
+                              formatCount(root.dirs).c_str(), tree->errors, formatSize(tree->clusterSize).c_str());
+        g_font.draw(sum, x, 40, 14, colors::dim, 0, kScreenW - 440 - x);
     }
 }
 
@@ -863,26 +893,23 @@ void UI::drawNotice() {
     const int w = 760, h = 260, x = (kScreenW - w) / 2, y = (kScreenH - h) / 2;
     fill(x - 2, y - 2, w + 4, h + 4, colors::warning);
     fill(x, y, w, h, colors::panel);
-    g_font.draw("Mode applet détecté", kScreenW / 2, y + 24, 28, colors::warning, 1);
-    g_font.draw("NXTree a été lancé depuis l'Album : la mémoire disponible est limitée.", kScreenW / 2, y + 84,
-                18, colors::text, 1);
-    g_font.draw("Sur une carte SD très remplie, le scan pourra être incomplet.", kScreenW / 2, y + 112, 18,
-                colors::text, 1);
-    g_font.draw("Conseil : lancez NXTree en maintenant R au démarrage d'un jeu.", kScreenW / 2, y + 152, 18,
-                colors::text, 1);
-    g_font.draw("A : continuer", kScreenW / 2, y + h - 44, 18, colors::dim, 1);
+    g_font.draw(tr(Str::NOTICE_TITLE), kScreenW / 2, y + 24, 28, colors::warning, 1);
+    g_font.draw(tr(Str::NOTICE_L1), kScreenW / 2, y + 84, 18, colors::text, 1, w - 40);
+    g_font.draw(tr(Str::NOTICE_L2), kScreenW / 2, y + 112, 18, colors::text, 1, w - 40);
+    g_font.draw(tr(Str::NOTICE_L3), kScreenW / 2, y + 152, 18, colors::text, 1, w - 40);
+    g_font.draw(tr(Str::NOTICE_CONTINUE), kScreenW / 2, y + h - 44, 18, colors::dim, 1);
 }
 
 // Onglets dans la barre du haut : l'onglet actif est souligné
-void UI::drawTabs() {
+int UI::drawTabs() {
     int x = 160;
     for (int i = 0; i < (int)Tab::Count; i++) {
         bool active = i == (int)m_tab;
-        int w = g_font.draw(kTabNames[i], x, 9, 18, active ? colors::text : colors::dim);
+        int w = g_font.draw(tr(kTabNames[i]), x, 9, 18, active ? colors::text : colors::dim);
         if (active) fill(x, 33, w, 3, colors::accent);
         x += w + 26;
     }
-    g_font.draw("L / R", x, 11, 15, colors::dim);
+    return x + g_font.draw("L / R", x, 11, 15, colors::dim);
 }
 
 void UI::drawFooter(const std::string& left, const char* hint) {
@@ -906,12 +933,12 @@ void UI::drawTreePanel(Tree& tree) {
     // En-têtes de colonnes
     fill(0, kHeaderH, kLeftW, kColHeaderH, {44, 44, 52, 255});
     const int hy = kHeaderH + 4;
-    g_font.draw("Nom", kColName, hy, 15, colors::dim);
-    g_font.draw("% parent", kColPctR, hy, 15, colors::dim, 2);
-    g_font.draw("Taille", kColSizeR, hy, 15, colors::dim, 2);
-    g_font.draw("Allouée", kColAllocR, hy, 15, colors::dim, 2);
-    g_font.draw("Fich.", kColFilesR, hy, 15, colors::dim, 2);
-    g_font.draw("Doss.", kColDirsR, hy, 15, colors::dim, 2);
+    g_font.draw(tr(Str::COL_NAME), kColName, hy, 15, colors::dim);
+    g_font.draw(tr(Str::COL_PCT_PARENT), kColPctR, hy, 15, colors::dim, 2);
+    g_font.draw(tr(Str::COL_SIZE), kColSizeR, hy, 15, colors::dim, 2);
+    g_font.draw(tr(Str::COL_ALLOC), kColAllocR, hy, 15, colors::dim, 2);
+    g_font.draw(tr(Str::COL_FILES_SHORT), kColFilesR, hy, 15, colors::dim, 2);
+    g_font.draw(tr(Str::COL_DIRS_SHORT), kColDirsR, hy, 15, colors::dim, 2);
 
     SDL_Rect clip{0, kRowsY, kLeftW, kScreenH - kFooterH - kRowsY};
     SDL_RenderSetClipRect(m_r, &clip);
@@ -985,9 +1012,10 @@ void UI::drawTreePanel(Tree& tree) {
 void UI::drawMapPanel(Tree& tree) {
     fill(kRightX, kHeaderH, kScreenW - kRightX, kColHeaderH, {44, 44, 52, 255});
     const uint32_t zr = m_map.root();
-    std::string title = zr == 0 ? std::string("Treemap : sdmc:/") : "Treemap : " + tree.path(zr);
-    if (m_tab == Tab::Extensions && !m_exts.empty()) title += "   —   " + m_exts[m_extSel].label + " en surbrillance";
-    const char* hint = zr == 0 ? "Y zoomer" : "Y zoomer / dézoomer";
+    std::string title = trf(Str::MAP_TITLE, zr == 0 ? "sdmc:/" : tree.path(zr).c_str());
+    if (m_tab == Tab::Extensions && !m_exts.empty())
+        title += "   —   " + trf(Str::MAP_HIGHLIGHT, m_exts[m_extSel].label.c_str());
+    const char* hint = tr(zr == 0 ? Str::MAP_ZOOM : Str::MAP_ZOOM_OUT);
     int hintW = g_font.width(hint, 15);
     g_font.draw(hint, kScreenW - 10, kHeaderH + 4, 15, colors::dim, 2);
     g_font.draw(title, kRightX + 10, kHeaderH + 4, 15, colors::text, 0, kScreenW - kRightX - hintW - 40);
@@ -1019,9 +1047,9 @@ void UI::drawBrowser(Tree& tree, Scanner& sc) {
         if (!m_exts.empty()) {
             const ExtStat& e = m_exts[m_extSel];
             uint64_t total = tree.root().size;
-            std::string left = e.label + "   —   " + formatSize(e.size) + "  ·  " + formatCount(e.files) +
-                               " fichiers  ·  " + formatPct(total ? (double)e.size * 100.0 / (double)total : 0.0);
-            drawFooter(left, "L/R onglet  ZL/ZR page  Y zoom  - options  X rescanner  + quitter");
+            std::string left = trf(Str::FOOT_EXT, e.label.c_str(), formatSize(e.size).c_str(), formatCount(e.files).c_str(),
+                                   formatPct(total ? (double)e.size * 100.0 / (double)total : 0.0).c_str());
+            drawFooter(left, tr(Str::HINT_EXT));
         }
         return;
     }
@@ -1033,21 +1061,21 @@ void UI::drawBrowser(Tree& tree, Scanner& sc) {
     const uint32_t sel = selectedNode();
     const Node& n = tree.nodes[sel];
     std::string left = (sel == 0 ? std::string("/") : tree.path(sel)) + "   —   " + formatSize(n.size);
-    if (n.isDir) left += "  ·  " + formatCount(n.files) + " fichiers";
+    if (n.isDir) left += "  ·  " + trf(Str::FOOT_FILES, formatCount(n.files).c_str());
     int game = ncaGame(tree, sel, true);
-    if (game >= 0) left += "  ·  Jeu : " + m_titles->games[game].name;
-    drawFooter(left, "L/R onglet  A déplier  B parent  Y zoom  - menu  X rescanner  + quitter");
+    if (game >= 0) left += "  ·  " + trf(Str::FOOT_GAME, m_titles->games[game].name.c_str());
+    drawFooter(left, tr(Str::HINT_TREE));
 }
 
 // Onglet Extensions : liste triée par taille totale, avec la couleur de la treemap
 void UI::drawExtPanel(Tree& tree) {
     fill(0, kHeaderH, kLeftW, kColHeaderH, {44, 44, 52, 255});
     const int hy = kHeaderH + 4;
-    g_font.draw("Extension", kExtLabel, hy, 15, colors::dim);
-    g_font.draw("% total", kExtPctR, hy, 15, colors::dim, 2);
-    g_font.draw("Taille", kExtSizeR, hy, 15, colors::dim, 2);
-    g_font.draw("Allouée", kExtAllocR, hy, 15, colors::dim, 2);
-    g_font.draw("Fichiers", kExtFilesR, hy, 15, colors::dim, 2);
+    g_font.draw(tr(Str::COL_EXT), kExtLabel, hy, 15, colors::dim);
+    g_font.draw(tr(Str::COL_PCT_TOTAL), kExtPctR, hy, 15, colors::dim, 2);
+    g_font.draw(tr(Str::COL_SIZE), kExtSizeR, hy, 15, colors::dim, 2);
+    g_font.draw(tr(Str::COL_ALLOC), kExtAllocR, hy, 15, colors::dim, 2);
+    g_font.draw(tr(Str::COL_FILES), kExtFilesR, hy, 15, colors::dim, 2);
 
     SDL_Rect clip{0, kRowsY, kLeftW, kScreenH - kFooterH - kRowsY};
     SDL_RenderSetClipRect(m_r, &clip);
@@ -1097,10 +1125,10 @@ void UI::drawExtPanel(Tree& tree) {
 void UI::drawGamesTab() {
     if (!m_titles || m_titles->state() == TitlesState::Loading || m_titles->state() == TitlesState::Idle) {
         char buf[96];
-        snprintf(buf, sizeof(buf), "Chargement des jeux installés… %d / %d", m_titles ? m_titles->loaded() : 0,
+        snprintf(buf, sizeof(buf), tr(Str::GAMES_LOADING), m_titles ? m_titles->loaded() : 0,
                  m_titles ? m_titles->total() : 0);
         g_font.draw(buf, kScreenW / 2, 320, 24, colors::text, 1);
-        drawFooter("", "L/R onglet  X rescanner  + quitter");
+        drawFooter("", tr(Str::HINT_TAB));
         return;
     }
     if (m_titles->state() == TitlesState::Error) {
@@ -1108,26 +1136,26 @@ void UI::drawGamesTab() {
         Result r = m_titles->lastResult();
         snprintf(buf, sizeof(buf), "%s : 0x%08X (module %u, description %u)", m_titles->errorWhere(), r,
                  R_MODULE(r), R_DESCRIPTION(r));
-        g_font.draw("Impossible de lister les jeux installés", kScreenW / 2, 280, 28, colors::error, 1);
+        g_font.draw(tr(Str::GAMES_ERROR), kScreenW / 2, 280, 28, colors::error, 1);
         g_font.draw(buf, kScreenW / 2, 330, 20, colors::dim, 1);
-        drawFooter("", "L/R onglet  X rescanner  + quitter");
+        drawFooter("", tr(Str::HINT_TAB));
         return;
     }
 
     const std::vector<GameInfo>& games = m_titles->games;
     if (games.empty()) {
-        g_font.draw("Aucun jeu installé", kScreenW / 2, 320, 24, colors::dim, 1);
-        drawFooter("", "L/R onglet  X rescanner  + quitter");
+        g_font.draw(tr(Str::GAMES_NONE), kScreenW / 2, 320, 24, colors::dim, 1);
+        drawFooter("", tr(Str::HINT_TAB));
         return;
     }
 
     // --- Liste ---
     fill(0, kHeaderH, kLeftW, kColHeaderH, {44, 44, 52, 255});
     const int hy = kHeaderH + 4;
-    g_font.draw("Jeu", kGameName, hy, 15, colors::dim);
+    g_font.draw(tr(Str::COL_GAME), kGameName, hy, 15, colors::dim);
     g_font.draw("NAND", kGameNandR, hy, 15, colors::dim, 2);
     g_font.draw("SD", kGameSdR, hy, 15, colors::dim, 2);
-    g_font.draw("Total", kGameTotalR, hy, 15, colors::dim, 2);
+    g_font.draw(tr(Str::COL_TOTAL), kGameTotalR, hy, 15, colors::dim, 2);
 
     SDL_Rect clip{0, kRowsY, kLeftW, kScreenH - kFooterH - kRowsY};
     SDL_RenderSetClipRect(m_r, &clip);
@@ -1170,7 +1198,7 @@ void UI::drawGamesTab() {
     drawGameDetails(games[m_gameSel], m_gameSel);
 
     // --- Mini-treemap des jeux ---
-    g_font.draw("Répartition des jeux (NAND + SD)", kGamesMap.x, kGamesMap.y - 26, 16, colors::dim);
+    g_font.draw(tr(Str::GAMES_MAP), kGamesMap.x, kGamesMap.y - 26, 16, colors::dim);
     fill(kGamesMap.x, kGamesMap.y, kGamesMap.w, kGamesMap.h, {18, 18, 22, 255});
     for (size_t i = 0; i < m_gameRects.size(); i++) {
         const SDL_FRect& f = m_gameRects[i];
@@ -1202,9 +1230,9 @@ void UI::drawGamesTab() {
     // --- Barre du bas : totaux ---
     uint64_t nand = 0, sd = 0;
     for (const GameInfo& g : games) { nand += g.total(kNand); sd += g.total(kSd); }
-    std::string left = formatCount(games.size()) + " jeux   —   NAND " + formatSize(nand) + "  ·  SD " +
-                       formatSize(sd) + "  ·  Total " + formatSize(nand + sd);
-    drawFooter(left, "L/R onglet  ZL/ZR page  - menu  X rescanner  + quitter");
+    std::string left = trf(Str::GAMES_FOOT, formatCount(games.size()).c_str(), formatSize(nand).c_str(),
+                           formatSize(sd).c_str(), formatSize(nand + sd).c_str());
+    drawFooter(left, tr(Str::HINT_GAMES));
 }
 
 void UI::drawGameDetails(const GameInfo& g, int index) {
@@ -1221,14 +1249,14 @@ void UI::drawGameDetails(const GameInfo& g, int index) {
     snprintf(id, sizeof(id), "ID %016lX", g.appId);
     g_font.draw(id, tx, y + 66, 15, colors::dim);
     fill(tx, y + 96, 26, 14, g.color);
-    g_font.draw("Taille totale : " + formatSize(g.total()), tx + 36, y + 93, 17, colors::text);
+    g_font.draw(trf(Str::GAME_TOTAL, formatSize(g.total()).c_str()), tx + 36, y + 93, 17, colors::text);
 
     // Tableau : jeu de base / mise à jour / DLC × NAND / SD
     y += 148;
     const int c0 = x, c1 = x + 300, c2 = x + 420, c3 = kScreenW - 24;
     g_font.draw("NAND", c1, y, 15, colors::dim, 2);
     g_font.draw("SD", c2, y, 15, colors::dim, 2);
-    g_font.draw("Total", c3, y, 15, colors::dim, 2);
+    g_font.draw(tr(Str::COL_TOTAL), c3, y, 15, colors::dim, 2);
     y += 24;
     auto line = [&](const char* label, const uint64_t v[2]) {
         g_font.draw(label, c0, y, 16, colors::text);
@@ -1237,9 +1265,9 @@ void UI::drawGameDetails(const GameInfo& g, int index) {
         g_font.draw(formatSize(v[kNand] + v[kSd]), c3, y, 16, colors::text, 2);
         y += 24;
     };
-    line("Jeu de base", g.app);
-    line("Mise à jour", g.patch);
-    line("Contenus additionnels (DLC)", g.addon);
+    line(tr(Str::GAME_BASE), g.app);
+    line(tr(Str::GAME_UPDATE), g.patch);
+    line(tr(Str::GAME_DLC), g.addon);
 }
 
 void UI::drawScanProgress(Scanner& sc) {
@@ -1247,10 +1275,10 @@ void UI::drawScanProgress(Scanner& sc) {
 
     const int cx = kScreenW / 2;
     bool finalizing = sc.state() == ScanState::Finalizing;
-    g_font.draw(finalizing ? "Finalisation…" : "Analyse de la carte SD…", cx, 200, 36, colors::text, 1);
+    g_font.draw(tr(finalizing ? Str::SCAN_FINALIZING : Str::SCAN_RUNNING), cx, 200, 36, colors::text, 1);
 
     char buf[256];
-    snprintf(buf, sizeof(buf), "%s fichiers  ·  %s dossiers  ·  %s", formatCount(sc.files()).c_str(),
+    snprintf(buf, sizeof(buf), tr(Str::SCAN_COUNTS), formatCount(sc.files()).c_str(),
              formatCount(sc.dirs()).c_str(), formatSize(sc.bytes()).c_str());
     g_font.draw(buf, cx, 280, 24, colors::text, 1);
 
@@ -1263,17 +1291,17 @@ void UI::drawScanProgress(Scanner& sc) {
     if (ex > bx + bw) ex = bx + bw;
     if (ex > sx) fill(sx, by, ex - sx, bh, colors::accent);
 
-    snprintf(buf, sizeof(buf), "Durée : %.1f s   ·   Erreurs : %u", sc.elapsedSeconds(), sc.errors());
+    snprintf(buf, sizeof(buf), tr(Str::SCAN_TIME), sc.elapsedSeconds(), sc.errors());
     g_font.draw(buf, cx, 380, 20, colors::dim, 1);
 
     g_font.draw(sc.currentPath(), cx, 430, 18, colors::dim, 1, kScreenW - 80);
 
-    drawFooter("", "B annuler le scan  + quitter");
+    drawFooter("", tr(Str::HINT_SCAN));
 }
 
 void UI::drawMessage(const char* title, const char* detail, SDL_Color color) {
     drawHeader(nullptr);
     g_font.draw(title, kScreenW / 2, 280, 32, color, 1);
     if (detail && *detail) g_font.draw(detail, kScreenW / 2, 340, 20, colors::dim, 1, kScreenW - 80);
-    drawFooter("", "X relancer le scan  + quitter");
+    drawFooter("", tr(Str::HINT_MESSAGE));
 }

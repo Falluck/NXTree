@@ -6,8 +6,8 @@ NXTree parcourt la carte SD, affiche son contenu sous forme d'arborescence trié
 et de **treemap** (carte proportionnelle avec effet coussin), regroupe l'espace par extension
 et liste les jeux installés sur la NAND et la SD.
 
-> NXTree n'écrit rien sur la SD ou la NAND, à une exception près : la **suppression** d'un
-> fichier ou d'un dossier, lancée volontairement depuis le menu (touche `-`) et confirmée.
+> NXTree n'écrit rien sur la SD ou la NAND, sauf son fichier de configuration `NXTree.ini` et
+> les **suppressions** lancées volontairement depuis le menu (touche `-`) et confirmées.
 
 ## Fonctionnalités
 
@@ -31,6 +31,8 @@ et liste les jeux installés sur la NAND et la SD.
   d'un jeu dans l'arborescence.
 - **Taille allouée** : chaque fichier est arrondi à la taille de cluster (128 Kio par défaut,
   modifiable depuis le menu car l'API ne la fournit pas).
+- **Trois langues** : anglais, français et russe. Par défaut, la langue de la console est
+  utilisée (français ou russe), sinon l'anglais. Modifiable depuis le menu (touche `-`).
 - **Garde-fou mémoire** : si la mémoire manque (mode applet), le scan s'arrête proprement et le
   résultat partiel est signalé.
 
@@ -48,8 +50,26 @@ et liste les jeux installés sur la NAND et la SD.
 | ZL / ZR | Page précédente / suivante |
 | Stick droit | Curseur dans la treemap (sélectionne l'élément survolé) |
 | Écran tactile | Toucher un rectangle ou une ligne pour le sélectionner |
-| - | Menu : supprimer (fichier, dossier ou jeu), archiver un jeu, zoomer, taille de cluster |
+| - | Menu : supprimer (fichier, dossier ou jeu), archiver un jeu, zoomer, taille de cluster, langue |
 | + | Quitter |
+
+## Langue et configuration
+
+Au premier lancement, NXTree crée `NXTree.ini` à côté du `.nro`
+(par défaut `sdmc:/switch/NXTree/NXTree.ini`) :
+
+```ini
+; language = auto | en | fr | ru
+language=auto
+```
+
+- `auto` : langue de la console si elle est en français ou en russe, anglais sinon.
+- `en`, `fr`, `ru` : langue imposée.
+
+Le choix fait dans le menu (touche `-` → Langue) est enregistré dans ce fichier.
+
+Les textes sont regroupés dans `source/strings.inc` (une ligne par texte, avec ses trois
+traductions) : c'est le seul fichier à modifier pour corriger une traduction.
 
 ## Suppression et chemins protégés
 
@@ -111,7 +131,10 @@ source/
 ├── titles.*        jeux installés (ns, ncm), icônes décodées par turbojpeg
 ├── deleter.*       suppression dans un thread et règles de protection des chemins
 ├── ui.*            onglets, panneaux, barres d'état, entrées (manette, stick, tactile)
-└── font.*          police système (service pl) et cache de textes
+├── font.*          police système (service pl) et cache de textes
+├── i18n.*          langue courante, détection de la langue de la console, formats numériques
+├── strings.inc     textes de l'interface en anglais, français et russe
+└── config.*        lecture / écriture de NXTree.ini
 ```
 
 Points notables :
@@ -134,3 +157,4 @@ Points notables :
 - [x] Étape 6 — Onglet Jeux installés
 - [x] Étape 7 — Finitions
 - [x] Suppression depuis le menu contextuel
+- [x] Traduction anglais / français / russe

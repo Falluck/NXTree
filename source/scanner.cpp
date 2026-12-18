@@ -2,6 +2,8 @@
 // Lecture seule : aucun fichier n'est créé, modifié ni supprimé.
 #include "scanner.h"
 
+#include "i18n.h"
+
 #include <algorithm>
 #include <cstring>
 #include <vector>
@@ -192,7 +194,7 @@ void Scanner::run() {
     }
 
     m_state = (int)ScanState::Finalizing;
-    setCurrentPath("Calcul des tailles et tri…");
+    setCurrentPath(tr(Str::SCAN_SORTING));
     tree.finalize();
 
     m_endTick = armGetSystemTick();

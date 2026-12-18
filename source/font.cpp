@@ -96,6 +96,11 @@ int Font::width(const std::string& text, int size) {
     return w;
 }
 
+bool Font::hasGlyph(uint16_t codepoint) {
+    TTF_Font* f = get(20);
+    return f && TTF_GlyphIsProvided(f, codepoint);
+}
+
 int Font::lineHeight(int size) {
     TTF_Font* f = get(size);
     return f ? TTF_FontLineSkip(f) : size;
