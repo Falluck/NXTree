@@ -13,9 +13,9 @@
 std::string fileExtension(const char* name);
 // Couleur associée à une extension (palette fixe, puis couleur dérivée d'un hachage).
 SDL_Color extensionColor(const std::string& ext);
-// Couleur des fichiers situés dans /Nintendo/Contents (jeux installés sur la SD).
+// Couleur des fichiers situés dans un dossier Nintendo/Contents (jeux installés sur la SD).
 SDL_Color contentsColor();
-// Vrai si le nœud est /Nintendo/Contents ou l'un de ses descendants.
+// Vrai si le nœud est un dossier Nintendo/Contents (racine ou emuMMC) ou l'un de ses descendants.
 bool isUnderContents(const Tree& tree, uint32_t node);
 
 class Treemap {
@@ -37,18 +37,33 @@ public:
     const SDL_Rect& area() const { return m_area; }
 
 private:
+    // Coefficients de la surface « coussin » (van Wijk & van de Wetering) :
+    // z(x, y) = x2·x² + x1·x + y2·y² + y1·y, accumulés à chaque niveau d'imbrication.
+    struct Cushion {
+        float x1 = 0, x2 = 0, y1 = 0, y2 = 0;
+    };
+
     struct Rect {
         float x, y, w, h;   // relatif à la zone
+        Cushion cushion;
         uint32_t node;
         uint8_t contents;   // dans /Nintendo/Contents
     };
 
-    void layoutNode(const Tree& tree, uint32_t node, float x, float y, float w, float h, bool contents);
-    void squarify(const Tree& tree, uint32_t parent, float x, float y, float w, float h, bool contents);
-    void place(const Tree& tree, uint32_t node, float x, float y, float w, float h, bool contents);
+    // Paramètres communs de la disposition récursive
+    struct LayoutCtx {
+        bool contents;   // sous /Nintendo/Contents
+        Cushion cushion; // surface héritée du parent
+        float height;    // hauteur de la bosse à ce niveau
+    };
+
+    void layoutNode(const Tree& tree, uint32_t node, float x, float y, float w, float h, LayoutCtx ctx);
+    void squarify(const Tree& tree, uint32_t parent, float x, float y, float w, float h, const LayoutCtx& ctx);
+    void place(const Tree& tree, uint32_t node, float x, float y, float w, float h, const LayoutCtx& ctx);
     void render(const Tree& tree);
-    void drawRects(const Tree& tree, int ox, int oy);
     const Rect* rectOf(const Tree& tree, uint32_t node) const;
+
+    std::vector<uint32_t> m_pixels; // image de la treemap (ARGB8888), envoyée dans m_tex
 
     SDL_Renderer* m_r = nullptr;
     SDL_Rect m_area{};
