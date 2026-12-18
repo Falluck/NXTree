@@ -11,7 +11,8 @@ NXTree scans the SD card, shows its contents as a size-sorted tree and as a **tr
 installed on the NAND and the SD card.
 
 > NXTree writes nothing to the SD card or the NAND, except its configuration file `NXTree.ini`
-> and the **deletions** you deliberately start from the menu (`-` button) and confirm.
+> and the **deletions** you deliberately start from the menu (`-` button) and confirm: files and
+> folders on the SD card, or games (on the NAND and/or the SD card) through the system.
 
 ## Features
 
@@ -82,7 +83,7 @@ unusable, some paths cannot be deleted:
 
 | Protection | Paths |
 |---|---|
-| Folder and all its contents | `/Nintendo` (games and data: manage them from System Settings), `/emuMMC`, `/bootloader`, `/switch/NXTree` |
+| Folder and all its contents | `/Nintendo` (except the contents of `/Nintendo/Album`; games are removed with **Delete game** / **Archive game**), `/emuMMC`, `/bootloader`, `/switch/NXTree` |
 | Folder only (contents can be deleted) | `/`, `/atmosphere`, `/atmosphere/contents`, `/switch`, `/Nintendo/Album` |
 | Boot files | `payload.bin`, `boot.dat`, `boot.ini`, `hbmenu.nro`, `atmosphere/package3`, `atmosphere/stratosphere.romfs`, `atmosphere/hbl.nsp`, `atmosphere/fusee*.bin` |
 
