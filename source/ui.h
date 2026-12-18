@@ -61,6 +61,11 @@ public:
     void handleInput(Tree& tree, u64 down, u64 held, HidAnalogStickState stickR,
                      const HidTouchScreenState& touch);
 
+    // Fenêtre d'avertissement (mode applet) affichée au démarrage par-dessus l'écran.
+    // Retourne vrai si l'entrée a été consommée (la fenêtre est ouverte).
+    bool handleNotice(u64 down);
+    void drawNotice();
+
     void drawScanProgress(Scanner& sc);
     void drawBrowser(Tree& tree, Scanner& sc);
     void drawMessage(const char* title, const char* detail, SDL_Color color);
@@ -110,6 +115,8 @@ private:
 
     SDL_Renderer* m_r = nullptr;
     bool m_applet = false;
+    bool m_notice = false;      // fenêtre d'avertissement ouverte
+    double m_scanSeconds = 0;   // durée du dernier scan (barre du haut)
 
     std::vector<Row> m_rows;          // lignes visibles (dossiers dépliés aplatis)
     std::vector<uint8_t> m_expanded;  // état déplié par nœud
