@@ -38,7 +38,7 @@ installed on the NAND and the SD card.
   adjustable from the menu since the API does not report it).
 - **12 languages**: English, French, Russian, German, Spanish, Italian, Dutch, Portuguese,
   Japanese, Chinese (simplified and traditional) and Korean. By default, the console language
-  is used (English if it is not one of them). Can be changed from the menu (`-` button).
+  is used. Can be changed from the menu (`-` button).
   Chinese and Korean use the matching system fonts of the console, which also lets game and
   file names in these scripts display correctly.
 - **Memory safeguard**: if memory runs low (applet mode), the scan stops cleanly and the
