@@ -5,7 +5,9 @@
 
 #include "i18n.h"
 
-enum class LangSetting : int { Auto = 0, En = 1, Fr = 2, Ru = 3, Count = 4 };
+// Auto, then one value per language in the order of Lang (setting = Lang + 1)
+enum class LangSetting : int { Auto, En, Fr, Ru, De, Es, It, Nl, Pt, Ja, ZhHans, ZhHant, Ko, Count };
+static_assert((int)LangSetting::Count == (int)Lang::Count + 1, "LangSetting must mirror Lang");
 
 struct Config {
     LangSetting language = LangSetting::Auto;
