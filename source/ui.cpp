@@ -70,8 +70,8 @@ static constexpr u64 kRepeatMask = kNavUp | kNavDown | HidNpadButton_ZL | HidNpa
 // Percentage with the language's decimal separator ("45.3%" / "45,3 %")
 static std::string formatPct(double pct) {
     char buf[24];
-    // English: "45.3%"; French and Russian: "45,3 %"
-    snprintf(buf, sizeof(buf), i18nLang() == Lang::En ? "%.1f%%" : "%.1f %%", pct);
+    // "45.3%" in English, "45,3 %" in French, "45,3%" in Italian…
+    snprintf(buf, sizeof(buf), spaceBeforePercent() ? "%.1f %%" : "%.1f%%", pct);
     const char sep = decimalSeparator();
     for (char* c = buf; *c; c++) if (*c == '.') *c = sep;
     return buf;
@@ -422,8 +422,14 @@ void UI::addGameMenuItems(int game) {
 
 void applyLanguageSetting() {
     Lang lang = resolveLanguage(config().language);
-    // Without Cyrillic glyphs in the system font, Russian would be unreadable
-    if (lang == Lang::Ru && !g_font.hasGlyph(0x0416)) lang = Lang::En;
+    // Asian scripts: the matching system font is tried first for CJK characters
+    g_font.setLanguage(lang);
+    // Without the glyphs of its script (Cyrillic, kana, hanzi, hangul), a language would be unreadable
+    const uint32_t sample = langSampleGlyph(lang);
+    if (sample && !g_font.hasGlyph(sample)) {
+        lang = Lang::En;
+        g_font.setLanguage(lang);
+    }
     i18nSetLang(lang);
 }
 
@@ -433,10 +439,11 @@ std::string UI::languageLabel() const {
     return trf(Str::MENU_LANGUAGE, name.c_str());
 }
 
-// Next setting (Automatic → English → Français → Русский), saved to NXTree.ini
-void UI::cycleLanguage(Tree& tree) {
+// Next (step = 1) or previous (step = -1) setting: Automatic → English → Français → …,
+// saved to NXTree.ini
+void UI::cycleLanguage(Tree& tree, int step) {
     const int n = (int)LangSetting::Count;
-    config().language = (LangSetting)(((int)config().language + 1) % n);
+    config().language = (LangSetting)(((int)config().language + step + n) % n);
     configSave();
     applyLanguageSetting();
 
@@ -495,6 +502,11 @@ void UI::handleModal(Tree& tree, u64 down, u64 held) {
             const int n = (int)m_menu.size();
             if (nav & kNavUp) m_menuSel = (m_menuSel + n - 1) % n;
             if (nav & kNavDown) m_menuSel = (m_menuSel + 1) % n;
+            // Language entry: Left / Right go through the languages in both directions
+            if (m_menu[m_menuSel].action == MenuAction::Language && (down & (kNavLeft | kNavRight))) {
+                cycleLanguage(tree, (down & kNavLeft) ? -1 : 1);
+                break;
+            }
             if (down & (HidNpadButton_B | HidNpadButton_Minus)) m_modal = Modal::None;
             else if ((down & HidNpadButton_A) && m_menu[m_menuSel].enabled)
                 runMenuAction(tree, m_menu[m_menuSel].action);

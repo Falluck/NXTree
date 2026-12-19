@@ -15,7 +15,7 @@ include $(DEVKITPRO)/libnx/switch_rules
 #---------------------------------------------------------------------------------
 APP_TITLE   := NXTree
 APP_AUTHOR  := Falluck
-APP_VERSION := 1.0.0
+APP_VERSION := 1.1.0
 
 TARGET    := NXTree
 BUILD     := build

@@ -15,22 +15,24 @@ static constexpr const char* kFileName = "NXTree.ini";
 Config& config() { return g_config; }
 const std::string& configPath() { return g_path; }
 
+// Value written in NXTree.ini for each setting (same order as LangSetting)
+static const char* const kCodes[(int)LangSetting::Count] = {
+    "auto", "en", "fr", "ru", "de", "es", "it", "nl", "pt", "ja", "zh-hans", "zh-hant", "ko",
+};
+
 Lang resolveLanguage(LangSetting setting) {
-    switch (setting) {
-        case LangSetting::En: return Lang::En;
-        case LangSetting::Fr: return Lang::Fr;
-        case LangSetting::Ru: return Lang::Ru;
-        default: return i18nDetectSystemLang();
-    }
+    if (setting <= LangSetting::Auto || setting >= LangSetting::Count) return i18nDetectSystemLang();
+    return (Lang)((int)setting - 1);
 }
 
-static const char* settingToString(LangSetting s) {
-    switch (s) {
-        case LangSetting::En: return "en";
-        case LangSetting::Fr: return "fr";
-        case LangSetting::Ru: return "ru";
-        default: return "auto";
-    }
+static LangSetting settingFromString(const char* value) {
+    for (int i = 0; i < (int)LangSetting::Count; i++)
+        if (strcasecmp(value, kCodes[i]) == 0) return (LangSetting)i;
+    // Usual aliases
+    if (strcasecmp(value, "zh") == 0 || strcasecmp(value, "zh-cn") == 0) return LangSetting::ZhHans;
+    if (strcasecmp(value, "zh-tw") == 0) return LangSetting::ZhHant;
+    if (strcasecmp(value, "pt-br") == 0) return LangSetting::Pt;
+    return LangSetting::Auto; // "auto" or unknown value
 }
 
 static std::string trim(const std::string& s) {
@@ -51,10 +53,7 @@ static bool load() {
         if (eq == std::string::npos) continue;
         std::string key = trim(l.substr(0, eq)), value = trim(l.substr(eq + 1));
         if (strcasecmp(key.c_str(), "language") == 0) {
-            if (strcasecmp(value.c_str(), "en") == 0) g_config.language = LangSetting::En;
-            else if (strcasecmp(value.c_str(), "fr") == 0) g_config.language = LangSetting::Fr;
-            else if (strcasecmp(value.c_str(), "ru") == 0) g_config.language = LangSetting::Ru;
-            else g_config.language = LangSetting::Auto; // "auto" or unknown value
+            g_config.language = settingFromString(value.c_str());
         }
     }
     fclose(f);
@@ -65,9 +64,9 @@ bool configSave() {
     FILE* f = fopen(g_path.c_str(), "w");
     if (!f) return false;
     fprintf(f, "; NXTree configuration\n");
-    fprintf(f, "; language = auto | en | fr | ru\n");
-    fprintf(f, ";   auto : console language (French / Russian), English otherwise\n");
-    fprintf(f, "language=%s\n", settingToString(g_config.language));
+    fprintf(f, "; language = auto | en | fr | ru | de | es | it | nl | pt | ja | zh-hans | zh-hant | ko\n");
+    fprintf(f, ";   auto : console language if supported, English otherwise\n");
+    fprintf(f, "language=%s\n", kCodes[(int)g_config.language]);
     fclose(f);
     return true;
 }

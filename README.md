@@ -36,8 +36,11 @@ installed on the NAND and the SD card.
   tree.
 - **Allocated size**: each file is rounded up to the cluster size (128 KiB by default,
   adjustable from the menu since the API does not report it).
-- **Three languages**: English, French and Russian. By default, the console language is used
-  (French or Russian), English otherwise. Can be changed from the menu (`-` button).
+- **12 languages**: English, French, Russian, German, Spanish, Italian, Dutch, Portuguese,
+  Japanese, Chinese (simplified and traditional) and Korean. By default, the console language
+  is used (English if it is not one of them). Can be changed from the menu (`-` button).
+  Chinese and Korean use the matching system fonts of the console, which also lets game and
+  file names in these scripts display correctly.
 - **Memory safeguard**: if memory runs low (applet mode), the scan stops cleanly and the
   partial result is flagged.
 
@@ -64,16 +67,16 @@ On first launch, NXTree creates `NXTree.ini` next to the `.nro`
 (by default `sdmc:/switch/NXTree/NXTree.ini`):
 
 ```ini
-; language = auto | en | fr | ru
+; language = auto | en | fr | ru | de | es | it | nl | pt | ja | zh-hans | zh-hant | ko
 language=auto
 ```
 
-- `auto`: console language if it is French or Russian, English otherwise.
-- `en`, `fr`, `ru`: forced language.
+- `auto`: console language if it is supported, English otherwise.
+- `en`, `fr`, `ru`, `de`, `es`, `it`, `nl`, `pt`, `ja`, `zh-hans`, `zh-hant`, `ko`: forced language.
 
-The choice made in the menu (`-` button → Language) is saved to this file.
+The choice made in the menu (`-` button → Language, A or Left / Right) is saved to this file.
 
-All UI texts live in `source/strings.inc` (one line per text, with its three translations):
+All UI texts live in `source/strings.inc` (one entry per text, with its twelve translations):
 it is the only file to edit to fix a translation.
 
 ## Deletion and protected paths

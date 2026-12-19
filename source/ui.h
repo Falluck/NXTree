@@ -115,7 +115,7 @@ private:
     void handleModal(Tree& tree, u64 down, u64 held);
     void runMenuAction(Tree& tree, MenuAction action);
     void cycleCluster(Tree& tree);
-    void cycleLanguage(Tree& tree);
+    void cycleLanguage(Tree& tree, int step = 1);
     std::string languageLabel() const;
     void applyDeletion(Tree& tree);
     void applyGameDeletion(Tree& tree);
